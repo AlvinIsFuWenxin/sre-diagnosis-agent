@@ -193,7 +193,7 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
 
     <rect class="built" x="450" y="120" width="200" height="64" rx="4"/>
     <text class="t" x="550" y="146" text-anchor="middle">ConversationMemory</text>
-    <text class="s" x="550" y="164" text-anchor="middle">uses LLMClient · 未接入 API</text>
+    <text class="s" x="550" y="164" text-anchor="middle">uses LLMClient · 按会话存 Redis</text>
     <rect class="box plan" x="450" y="216" width="200" height="64" rx="4"/>
     <text class="t" x="550" y="242" text-anchor="middle">LangGraph agent (W7)</text>
     <text class="s" x="550" y="260" text-anchor="middle">implements AgentRunner</text>
@@ -283,7 +283,7 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
     <line class="ld" x1="470" y1="612" x2="470" y2="570" marker-end="url(#cm)"/><text class="l" x="476" y="596">注册</text>
   </svg>
   </div>
-  <figcaption>嵌套的框表示装饰器:外层包着一个同接口的内层,各层都可省略、顺序可调。箭头表示调用,虚线箭头表示计划中的关系或离线路径,框里的 implements 说明它实现哪个接口。GuardedAgent 包着 LoopAgent,LoopAgent 只依赖 LLMClient 和 ToolSource 两个接口,所以 LangGraph 或 Anthropic 实现可以直接替换。search_docs 是唯一把检索接进 agent 的地方。ConversationMemory 和 /v1/ask 的默认装配都还没接上。</figcaption>
+  <figcaption>嵌套的框表示装饰器:外层包着一个同接口的内层,各层都可省略、顺序可调。箭头表示调用,虚线箭头表示计划中的关系或离线路径,框里的 implements 说明它实现哪个接口。GuardedAgent 包着 LoopAgent,LoopAgent 只依赖 LLMClient 和 ToolSource 两个接口,所以 LangGraph 或 Anthropic 实现可以直接替换。search_docs 是唯一把检索接进 agent 的地方。ConversationMemory 通过 /v1/ask 的 session_id 按会话接入,状态存在 Redis 里。</figcaption>
 </figure>
 
 <figure>
