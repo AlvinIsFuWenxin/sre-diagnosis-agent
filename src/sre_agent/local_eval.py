@@ -34,13 +34,20 @@ from sre_agent.tools import default_registry, search_docs_tool
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 TABLE = "chunks_local_eval"
-# `baseline` is the first default prompt, kept so the before/after comparison stays reproducible.
+# Variants are kept so recorded results stay reproducible; `current` is the live default.
 PROMPTS = {
     "baseline": (
         "You are an SRE assistant. Use the tools to gather evidence before answering, "
         "and cite documents as [doc#index]. Say so when the evidence is insufficient."
     ),
-    "explicit-citations": SYSTEM,  # the current default
+    "v1-explicit-citations": (
+        "You are an SRE assistant. Gather evidence with the tools before answering. Retrieved "
+        "document lines start with an id in square brackets, such as [oomkilled#0]. When your "
+        "answer uses a retrieved document, copy that id in square brackets right after the "
+        "sentence it supports, for example: 'The container hit its memory limit [oomkilled#0].' "
+        "Never invent ids. If the evidence is insufficient, say so."
+    ),
+    "current": SYSTEM,
 }
 
 
@@ -60,7 +67,7 @@ class Recorder:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--prompt", choices=PROMPTS, default="explicit-citations")
+    parser.add_argument("--prompt", choices=PROMPTS, default="current")
     args = parser.parse_args(argv)
     cfg = Settings()
     embedder = OllamaEmbedder(cfg.ollama_url, cfg.embedding_model)
