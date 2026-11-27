@@ -43,6 +43,10 @@ Acceptance: a script that calls 2 tools and retries when the output fails schema
 6. Tests with a fake client (no network in CI); one opt-in live test behind an env flag.
 7. Record tokens per request in this file, to start the cost baseline from [resources.md](resources.md).
 
+## Architecture decision (proposed, not yet implemented)
+
+Target layering and request path are in [architecture.md](architecture.md). Key rules: packages are created in the week they are needed; every external dependency gets a Protocol plus an in-memory fake; week 6 and week 7 agents implement one `AgentRunner` interface; guardrails wrap the agent. Nothing under `src/` has been restructured yet.
+
 ## Open decisions
 
 - Embeddings: local `nomic-embed-text` first; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.

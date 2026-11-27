@@ -37,6 +37,7 @@ uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 ## Docs
 
 - [docs/tech-stack.md](docs/tech-stack.md): the common skill stack for AI agent engineer roles, and how this project covers it.
+- [docs/architecture.md](docs/architecture.md): target architecture and request path (only the API, Redis and Postgres exist so far).
 - [docs/study-plan.md](docs/study-plan.md): the 12-week plan with acceptance criteria.
 - [docs/resources.md](docs/resources.md): accounts, local environment, data sources and budget checklist.
 
