@@ -28,8 +28,12 @@ class HybridRetriever:
         store: InMemoryVectorStore,
         bm25: BM25Index,
         reranker: Reranker | None = None,
+        min_vector_score: float | None = None,
     ) -> None:
         self._embedder, self._store, self._bm25, self._reranker = embedder, store, bm25, reranker
+        # Relevance gate: if even the best vector hit scores below this, return nothing.
+        # Applies to vector and hybrid search; the score is model specific (cosine).
+        self._min_vector_score = min_vector_score
 
     def search(
         self,
@@ -46,6 +50,9 @@ class HybridRetriever:
             if mode in ("vector", "hybrid")
             else []
         )
+        gated = self._min_vector_score is not None and mode != "keyword"
+        if gated and (not vector or vector[0].score < self._min_vector_score):
+            return []
         keyword = self._bm25.search(query, pool, filters) if mode in ("keyword", "hybrid") else []
 
         if mode == "hybrid":

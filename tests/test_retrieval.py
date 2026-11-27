@@ -152,3 +152,28 @@ def test_bm25_finds_chinese_documents():
     assert (
         BM25Index(chunks).search("调试状态", k=1)[0].chunk.id == "a#0"
     )  # no ASCII word to lean on
+
+
+# relevance gate
+def test_a_minimum_vector_score_turns_off_topic_questions_into_no_results():
+    chunks = [c for d in DOCS for c in chunk_document(d)]
+    embedder = HashEmbedder()
+    store = InMemoryVectorStore()
+    store.add(chunks, embedder.embed([c.text for c in chunks]))
+    gated = HybridRetriever(embedder, store, BM25Index(chunks), min_vector_score=0.2)
+    open_ = HybridRetriever(embedder, store, BM25Index(chunks))
+
+    assert gated.search("memory limit exceeded", k=3)[0].chunk.id == "oom#0"
+    assert open_.search("zebra quantum violin", k=3) != []  # ungated search still returns something
+    assert gated.search("zebra quantum violin", k=3) == []
+    assert gated.search("zebra quantum violin", k=3, mode="vector") == []
+
+
+def test_the_gate_does_not_apply_to_pure_keyword_search():
+    chunks = [c for d in DOCS for c in chunk_document(d)]
+    embedder = HashEmbedder()
+    store = InMemoryVectorStore()
+    store.add(chunks, embedder.embed([c.text for c in chunks]))
+    gated = HybridRetriever(embedder, store, BM25Index(chunks), min_vector_score=0.99)
+
+    assert gated.search("replication", k=1, mode="keyword")[0].chunk.id == "pg#0"
