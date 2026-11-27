@@ -8,38 +8,38 @@ Solid green = exists (week 1). Dashed = planned. Purple = validation or approval
 
 ```mermaid
 flowchart TB
-    client([Client: curl / UI])
-    api["api: FastAPI<br/>/chat /runs /notes"]
-    guard{{"guardrails (W11)<br/>in: injection, PII<br/>out: citations, write approval"}}
-    agent["agent (W6 to W7)<br/>AgentRunner: hand-written loop or LangGraph<br/>step and token budget"]
-    llm["llm (W2)<br/>thin client, usage log"]
-    retr["retrieval (W3-5)<br/>chunk, hybrid search, RRF"]
-    tools["tools (W2/W6)<br/>pydantic-validated, read-only"]
-    mcp["mcp_server (W11)<br/>exposes search_docs"]
-    mcpc([MCP client])
-    evalm["eval (W5/W9)<br/>golden set replay, offline"]
+    client(["Client - curl or UI"])
+    api["api - FastAPI<br/>/chat /runs /notes"]
+    guard{{"guardrails - W11<br/>in - injection, PII<br/>out - citations, write approval"}}
+    agent["agent - W6 to W7<br/>AgentRunner - hand-written loop or LangGraph<br/>step and token budget"]
+    llm["llm - W2<br/>thin client, usage log"]
+    retr["retrieval - W3 to W5<br/>chunk, hybrid search, RRF"]
+    tools["tools - W2 and W6<br/>pydantic-validated, read-only"]
+    mcp["mcp_server - W11<br/>exposes search_docs"]
+    mcpc(["MCP client"])
+    evalm["eval - W5 and W9<br/>golden set replay, offline"]
     redis[("Redis<br/>idempotency, rate limit, cache")]
     pg[("Postgres + pgvector<br/>chunks, runs, notes")]
-    kind["kind cluster (W6)<br/>local, read-only context"]
-    obs["observability (W10): one span per llm / tool / retrieval call to Langfuse"]
+    kind["kind cluster - W6<br/>local, read-only context"]
+    obs["observability - W10<br/>one span per llm, tool, retrieval call, sent to Langfuse"]
 
-    client -->|HTTP| api
-    api -->|request| guard
-    guard -->|pass| agent
-    agent -->|messages| llm
-    agent -->|search| retr
-    agent -->|tool call| tools
-    mcpc -->|MCP| mcp
-    mcp -->|shared registry| tools
-    tools -->|kubectl read-only| kind
-    retr -->|pgvector| pg
-    llm -->|response cache| redis
-    api -->|idempotency, rate limit| redis
-    evalm -.->|same AgentRunner interface| agent
+    client -->|"HTTP"| api
+    api -->|"request"| guard
+    guard -->|"pass"| agent
+    agent -->|"messages"| llm
+    agent -->|"search"| retr
+    agent -->|"tool call"| tools
+    mcpc -->|"MCP"| mcp
+    mcp -->|"shared registry"| tools
+    tools -->|"kubectl read-only"| kind
+    retr -->|"pgvector"| pg
+    llm -->|"response cache"| redis
+    api -->|"idempotency, rate limit"| redis
+    evalm -.->|"same AgentRunner interface"| agent
 
     classDef done fill:#d9f1ed,stroke:#0f766e,stroke-width:2px,color:#14202b
     classDef plan fill:#ffffff,stroke:#55677a,stroke-dasharray:5 4,color:#14202b
-    classDef gate fill:#ece7fa,stroke:#6d4fc2,stroke-width:2px,stroke-dasharray:5 4,color:#14202b
+    classDef gate fill:#ece7fa,stroke:#6d4fc2,stroke-width:2px,color:#14202b
     class api,redis,pg done
     class agent,llm,retr,tools,mcp,mcpc,evalm,kind,obs,client plan
     class guard gate
@@ -51,21 +51,21 @@ Dependencies point down only: `api` knows `guardrails`; `agent` knows the three 
 
 ```mermaid
 flowchart LR
-    q([Question]) --> in{{"Input check<br/>injection / PII"}}
-    in -->|pass| llm["LLM decides<br/>tool or answer"]
-    in -->|injection| refuse[/Refuse/]
-    llm -->|tool call| exec["Run tool<br/>read-only allowlist"]
-    exec -->|result appended to context| llm
-    exec -->|write action| appr{{"Human approval"}}
-    llm -->|"answer ready, or budget spent: finish with evidence so far"| out{{"Output check<br/>citations traceable"}}
-    out -->|pass| ans([Answer with citations])
-    out -->|no evidence| decline[/Decline to answer/]
+    q(["Question"]) --> inchk{{"Input check<br/>injection, PII"}}
+    inchk -->|"pass"| decide["LLM decides<br/>tool or answer"]
+    inchk -->|"injection"| refuse["Refuse"]
+    decide -->|"tool call"| run["Run tool<br/>read-only allowlist"]
+    run -->|"result appended to context"| decide
+    run -->|"write action"| approve{{"Human approval"}}
+    decide -->|"answer ready, or budget spent"| outchk{{"Output check<br/>citations traceable"}}
+    outchk -->|"pass"| ans(["Answer with citations"])
+    outchk -->|"no evidence"| decline["Decline to answer"]
 
     classDef gate fill:#ece7fa,stroke:#6d4fc2,stroke-width:2px,color:#14202b
-    class in,appr,out gate
+    class inchk,approve,outchk gate
 ```
 
-Any gate that rejects ends the request with an explicit result. The loop exits only through the budget. Gates are separate layers around the agent, so the injection regression set can be tested without calling an LLM.
+Any gate that rejects ends the request with an explicit result. The loop exits only through the budget; when it is spent, the agent finishes with the evidence gathered so far and goes through the output check. Gates are separate layers around the agent, so the injection regression set can be tested without calling an LLM.
 
 ## Decisions
 
