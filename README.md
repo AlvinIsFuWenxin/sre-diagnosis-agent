@@ -46,6 +46,7 @@ SRE_AGENT_AGENT_TABLE=chunks_sre_docs uv run uvicorn sre_agent.main:app   # also
 - [docs/tech-stack.md](docs/tech-stack.md): the common skill stack for AI agent engineer roles, and how this project covers it.
 - [docs/architecture.md](docs/architecture.md): layers, component relationships and the request path, with what is built versus planned.
 - [docs/progress.md](docs/progress.md): current status with evidence, local measurements, next steps.
+- [docs/learning-agent.md](docs/learning-agent.md): design notes for a voice and Feynman-method tutor and for other topics (not built).
 - [docs/corpus.md](docs/corpus.md): the ingested corpus (source, pinned commit, license, attribution) and how to rebuild it.
 - [docs/study-plan.md](docs/study-plan.md): the 12-week plan with acceptance criteria.
 - [docs/resources.md](docs/resources.md): accounts, local environment, data sources and budget checklist.

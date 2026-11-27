@@ -166,6 +166,8 @@ Can be done without a human (next candidates):
 - Adjacent topics: a similarity score cannot tell "Alertmanager receivers" from "Alertmanager routing trees"; that needs a relevance check beyond cosine, such as a judge model or a cross-encoder.
 - Small talk: with evidence required, "hello" also gets the honest "can't find" message; decide whether greetings should be allowed.
 
+Ideas, not started: a Feynman-style tutor (text first, then voice, then other topics such as AI infrastructure). The design, what exists locally for speech, the risks and a suggested order are in [learning-agent.md](learning-agent.md). It needs your decisions before anything is built: speech dependencies and model downloads, spoken language, whether a hosted model may be used for the tutor.
+
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
 
 ## Architecture decision (implemented in the packages above)
