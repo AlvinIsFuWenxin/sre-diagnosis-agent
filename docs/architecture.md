@@ -9,7 +9,7 @@ Green = exists with a real backend (week 1). Blue = built and tested, but on fak
 ```mermaid
 flowchart TB
     client(["Client - curl or UI"])
-    api["api - FastAPI<br/>/chat /runs /notes"]
+    api["api - FastAPI<br/>/v1/ask /v1/incidents"]
     guard{{"guardrails - W11<br/>in - injection, PII<br/>out - citations, write approval"}}
     agent["agent - W6 to W7<br/>AgentRunner - hand-written loop or LangGraph<br/>step and token budget"]
     llm["llm - W2<br/>thin client, usage log"]
@@ -47,7 +47,7 @@ flowchart TB
     class guard gate
 ```
 
-Built today (blue): `llm` has the interface, a fake and a usage log but no real Anthropic adapter; `retrieval` defaults to in-memory with a hash embedder, but `PgVectorStore` and the local `OllamaEmbedder` exist and are tested against the real services (no ingestion pipeline or real corpus yet); `tools` are mock data except `search_docs`, which wraps whichever retriever it is given; `observability` has an in-memory tracer, no Langfuse export; `guardrails` are regex heuristics. `mcp_server` and `kind` have no code.
+Built today (blue): `llm` has the interface, a fake and a usage log but no real Anthropic adapter; `retrieval` defaults to in-memory with a hash embedder, but `PgVectorStore` and the local `OllamaEmbedder` exist and are tested against the real services (no ingestion pipeline or real corpus yet); `tools` are mock data except `search_docs`, which wraps whichever retriever it is given; `observability` has an in-memory tracer, no Langfuse export; `guardrails` are regex heuristics. `POST /v1/ask` exists but returns 503 until an agent is wired in, which needs a real LLM adapter. `agent` also has a conversation memory that is not connected to the API. `mcp_server` and `kind` have no code.
 
 Dependencies point down only: `api` knows `guardrails`; `agent` knows the three interfaces `llm`, `retrieval`, `tools`. There is one tool registry; the MCP server is a second way out of it. `eval` replays the golden set through the same `AgentRunner` interface and is not in the request path.
 
