@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
@@ -11,6 +12,7 @@ from .cache import Cache, RedisCache
 from .config import Settings
 from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, UsageOut
 from .repository import IncidentRepo, PgIncidentRepo
+from .wiring import build_agent
 
 PENDING = "pending"
 
@@ -20,10 +22,11 @@ def create_app(
     repo: IncidentRepo | None = None,
     cache: Cache | None = None,
     agent: AgentRunner | None = None,
+    agent_factory: Callable[[Settings], AgentRunner] = build_agent,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
-    /v1/ask needs an agent; none is wired by default until a real LLM adapter exists.
+    /v1/ask needs an agent: pass one, or set SRE_AGENT_AGENT_TABLE so one is built at startup.
     """
     cfg = settings or Settings()
 
@@ -43,6 +46,9 @@ def create_app(
             app.state.cache = RedisCache(redis)
         else:
             app.state.cache = cache
+        app.state.agent = (
+            agent if agent is not None else (agent_factory(cfg) if cfg.agent_table else None)
+        )
         yield
         if pool:
             await pool.close()
@@ -56,10 +62,11 @@ def create_app(
         return {"status": "ok"}
 
     @app.post("/v1/ask", response_model=AskOut)
-    def ask(body: AskIn) -> AskOut:  # sync on purpose: agent.run blocks, FastAPI uses a thread
-        if agent is None:
+    def ask(body: AskIn, request: Request) -> AskOut:  # sync on purpose: run() blocks, so a thread
+        runner = request.app.state.agent
+        if runner is None:
             raise HTTPException(503, "LLM not configured")
-        r = agent.run(body.question)
+        r = runner.run(body.question)
         return AskOut(
             answer=r.answer,
             status=r.status,

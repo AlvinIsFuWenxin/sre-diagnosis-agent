@@ -13,3 +13,6 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b-instruct"  # local chat model served by Ollama
     embedding_model: str = "nomic-embed-text"
     embedding_dim: int = 768
+    # The API builds its agent from these; an empty table keeps /v1/ask off (503).
+    agent_table: str = ""
+    agent_min_vector_score: float | None = None  # relevance gate, off by default
