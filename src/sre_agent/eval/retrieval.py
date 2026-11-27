@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sre_agent.retrieval import HybridRetriever
 from sre_agent.retrieval.hybrid import MODES
@@ -50,14 +51,21 @@ def evaluate_retrieval(
     cases: list[GoldenCase],
     k: int = 5,
     modes: tuple[str, ...] = MODES,
+    filters: dict[str, Any] | None = None,
 ) -> dict[str, RetrievalReport]:
-    """Score each retrieval mode on the same cases, looking only at the top k chunks."""
+    """Score each retrieval mode on the same cases, looking only at the top k chunks.
+
+    filters restrict every search to chunks whose metadata matches (for example one domain).
+    """
     relevant = {c.id: c.relevant for c in cases}
     reports = {}
     for mode in modes:
         ranked: dict[str, list[str]] = {}
         for case in cases:
-            doc_ids = [h.chunk.doc_id for h in retriever.search(case.question, k=k, mode=mode)]
+            doc_ids = [
+                h.chunk.doc_id
+                for h in retriever.search(case.question, k=k, mode=mode, filters=filters)
+            ]
             ranked[case.id] = list(dict.fromkeys(doc_ids))  # dedupe, keep order
         reports[mode] = RetrievalReport(
             hit_rate_at_k(ranked, relevant, k),

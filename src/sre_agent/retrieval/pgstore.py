@@ -52,6 +52,15 @@ class PgVectorStore:
         with psycopg.connect(self._url, autocommit=True) as conn:
             conn.cursor().executemany(query, rows)
 
+    def chunks(self) -> list[Chunk]:
+        """Every stored chunk (without vectors), for building a keyword index over the same data."""
+        query = sql.SQL("SELECT id, doc_id, text, metadata FROM {t} ORDER BY id").format(
+            t=self._table
+        )
+        with psycopg.connect(self._url, autocommit=True, row_factory=dict_row) as conn:
+            rows = conn.execute(query).fetchall()
+        return [Chunk(r["id"], r["doc_id"], r["text"], r["metadata"]) for r in rows]
+
     def search(
         self, query_vec: list[float], k: int, filters: dict[str, Any] | None = None
     ) -> list[Hit]:

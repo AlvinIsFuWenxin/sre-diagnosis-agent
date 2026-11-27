@@ -3,6 +3,7 @@ uv run python -m sre_agent.ingest_cli <directory> [--format hugo --subdir A --ur
 """
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from sre_agent.config import Settings
@@ -25,6 +26,13 @@ def main(argv: list[str] | None = None, *, embedder=None, store=None) -> IngestR
         "--subdir", action="append", default=[], help="hugo: subtree to read (repeatable)"
     )
     parser.add_argument("--url-base", default="", help="hugo: base URL used to build citable links")
+    parser.add_argument(
+        "--meta",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="metadata added to every document",
+    )
     args = parser.parse_args(argv)
     if not args.directory.is_dir():
         parser.error(f"not a directory: {args.directory}")
@@ -40,6 +48,8 @@ def main(argv: list[str] | None = None, *, embedder=None, store=None) -> IngestR
         documents = load_hugo_documents(args.directory, args.subdir, args.url_base)
     else:
         documents = load_documents(args.directory)
+    extra = dict(item.split("=", 1) for item in args.meta)
+    documents = [replace(d, metadata={**d.metadata, **extra}) for d in documents]
     report = ingest(documents, embedder, store)
     print(f"ingested {report.documents} documents, {len(report.chunks)} chunks")
     return report

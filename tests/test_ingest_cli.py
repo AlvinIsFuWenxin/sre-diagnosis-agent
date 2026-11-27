@@ -49,3 +49,15 @@ def test_cli_ingests_hugo_docs_from_chosen_subtrees_with_citable_urls(tmp_path):
     assert report.documents == 1
     hit = store.search(HashEmbedder().embed(["pod pending scheduled"])[0], k=1)[0]
     assert hit.chunk.metadata["url"] == "https://kubernetes.io/docs/tasks/debug/debug-pods/"
+
+
+def test_cli_can_tag_every_document_with_extra_metadata(tmp_path):
+    (tmp_path / "oom.md").write_text("# OOMKilled\n\nMemory limit exceeded.")
+    store = InMemoryVectorStore()
+
+    main([str(tmp_path), "--meta", "domain=kubernetes"], embedder=HashEmbedder(), store=store)
+
+    hit = store.search(HashEmbedder().embed(["memory limit"])[0], k=1)[0]
+    assert (
+        hit.chunk.metadata["domain"] == "kubernetes" and hit.chunk.metadata["title"] == "OOMKilled"
+    )

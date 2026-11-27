@@ -3,9 +3,22 @@ import math
 import re
 from typing import Protocol
 
+_TOKEN = re.compile(r"[a-z0-9]+|[\u3400-\u4dbf\u4e00-\u9fff]+")
+
 
 def tokenize(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    """ASCII words as they are; runs of Chinese characters as overlapping bigrams.
+
+    Bigrams need no word segmenter and work well enough for keyword matching. A lone
+    character stays a token.
+    """
+    tokens: list[str] = []
+    for part in _TOKEN.findall(text.lower()):
+        if part.isascii() or len(part) == 1:
+            tokens.append(part)
+        else:
+            tokens.extend(part[i : i + 2] for i in range(len(part) - 1))
+    return tokens
 
 
 class Embedder(Protocol):

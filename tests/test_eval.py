@@ -82,3 +82,27 @@ def test_load_golden_reads_jsonl(tmp_path):
     )
 
     assert load_golden(path) == [GoldenCase("q1", "why oom", {"oom"}, "facts")]
+
+
+def test_a_metadata_filter_limits_what_each_mode_can_find():
+    docs = [
+        Document(
+            "oom", "OOMKilled means the container exceeded its memory limit.", {"kind": "k8s"}
+        ),
+        Document(
+            "pg", "Postgres replication lag grows when the replica is overloaded.", {"kind": "db"}
+        ),
+    ]
+    chunks = [c for d in docs for c in chunk_document(d)]
+    embedder, store = HashEmbedder(), InMemoryVectorStore()
+    store.add(chunks, embedder.embed([c.text for c in chunks]))
+    retriever = HybridRetriever(embedder, store, BM25Index(chunks))
+    case = [GoldenCase("c", "replica replication lag", {"pg"})]
+
+    open_search = evaluate_retrieval(retriever, case, k=1)
+    wrong_domain = evaluate_retrieval(retriever, case, k=1, filters={"kind": "k8s"})
+    right_domain = evaluate_retrieval(retriever, case, k=1, filters={"kind": "db"})
+
+    assert open_search["hybrid"].hit_rate == 1.0
+    assert wrong_domain["hybrid"].hit_rate == 0.0
+    assert right_domain["hybrid"].hit_rate == 1.0

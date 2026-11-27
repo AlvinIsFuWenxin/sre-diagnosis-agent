@@ -96,3 +96,13 @@ def test_works_as_the_vector_side_of_the_hybrid_retriever(store):
     retriever = HybridRetriever(embedder, store, BM25Index(chunks))
 
     assert retriever.search("memory limit", k=1, mode="hybrid")[0].chunk.id == "oom#0"
+
+
+def test_all_stored_chunks_can_be_read_back_with_their_metadata(store):
+    _, chunks = loaded(store)
+
+    stored = {c.id: c for c in store.chunks()}
+
+    assert set(stored) == {c.id for c in chunks}
+    assert stored["oom#0"].metadata == {"kind": "k8s"} and stored["oom#0"].doc_id == "oom"
+    assert stored["pg#0"].text.startswith("Postgres replication lag")

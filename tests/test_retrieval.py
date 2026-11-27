@@ -126,3 +126,29 @@ def test_rewrite_query_asks_the_llm_and_trims_the_reply():
 
     assert rewrite_query(fake, "why does my pod keep dying") == "pod OOMKilled memory limit"
     assert "why does my pod keep dying" in fake.calls[0]["messages"][0]["content"]
+
+
+# chinese text
+def test_tokenize_keeps_ascii_words_and_splits_chinese_into_bigrams():
+    from sre_agent.retrieval.embedding import tokenize
+
+    assert tokenize("Pod 调试失败 OOM") == ["pod", "调试", "试失", "失败", "oom"]
+
+
+def test_a_lone_chinese_character_is_kept_as_a_token():
+    from sre_agent.retrieval.embedding import tokenize
+
+    assert tokenize("a 的") == ["a", "的"]
+
+
+def test_bm25_finds_chinese_documents():
+    from sre_agent.retrieval import Chunk
+
+    chunks = [
+        Chunk("a#0", "a", "调试 Pod 的状态与日志"),
+        Chunk("b#0", "b", "配置文件和密钥的使用"),
+    ]
+
+    assert (
+        BM25Index(chunks).search("调试状态", k=1)[0].chunk.id == "a#0"
+    )  # no ASCII word to lean on
