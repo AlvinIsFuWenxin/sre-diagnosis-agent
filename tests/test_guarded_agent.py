@@ -44,3 +44,14 @@ def test_answer_without_valid_citations_is_declined_when_citations_are_required(
 
 def test_citations_are_optional_by_default():
     assert GuardedAgent(StubAgent("no cites")).run("q").status == "answered"
+
+
+def test_citations_are_only_demanded_when_chunks_were_retrieved():
+    # Nothing was retrieved (a metrics answer, small talk), so there is nothing to cite.
+    metrics = [Evidence("query_metrics", {}, '{"value": 4.2}')]
+
+    no_chunks = GuardedAgent(StubAgent("error rate is 4.2%", metrics), require_citations=True)
+    no_evidence = GuardedAgent(StubAgent("hello"), require_citations=True)
+
+    assert no_chunks.run("q").status == "answered"
+    assert no_evidence.run("q").status == "answered"

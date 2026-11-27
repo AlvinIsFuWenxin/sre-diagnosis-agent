@@ -10,5 +10,6 @@ class Settings(BaseSettings):
     idempotency_ttl_seconds: int = 86400
     # Changing the model means re-embedding and resizing the pgvector column.
     ollama_url: str = "http://127.0.0.1:11434"
+    llm_model: str = "qwen2.5:7b-instruct"  # local chat model served by Ollama
     embedding_model: str = "nomic-embed-text"
     embedding_dim: int = 768

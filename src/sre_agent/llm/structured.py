@@ -1,3 +1,5 @@
+import json
+
 from pydantic import BaseModel, ValidationError
 
 from sre_agent.llm.base import LLMClient, Message
@@ -31,7 +33,8 @@ def generate_structured[T: BaseModel](
                 {
                     "role": "user",
                     "content": f"Your reply failed validation: {problem}. "
-                    "Reply again with only valid JSON that matches the schema.",
+                    "Reply again with only valid JSON that matches this JSON schema: "
+                    f"{json.dumps(model_cls.model_json_schema())}",
                 }
             )
     raise AssertionError("unreachable")

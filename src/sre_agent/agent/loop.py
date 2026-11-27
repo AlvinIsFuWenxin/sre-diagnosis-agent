@@ -6,8 +6,11 @@ from sre_agent.llm import LLMClient, Usage
 from sre_agent.tools import ToolError, ToolSource
 
 SYSTEM = (
-    "You are an SRE assistant. Use the tools to gather evidence before answering, "
-    "and cite documents as [doc#index]. Say so when the evidence is insufficient."
+    "You are an SRE assistant. Gather evidence with the tools before answering. Retrieved "
+    "document lines start with an id in square brackets, such as [oomkilled#0]. When your "
+    "answer uses a retrieved document, copy that id in square brackets right after the "
+    "sentence it supports, for example: 'The container hit its memory limit [oomkilled#0].' "
+    "Never invent ids. If the evidence is insufficient, say so."
 )
 
 

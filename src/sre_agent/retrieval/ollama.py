@@ -1,32 +1,8 @@
-import ipaddress
-import json
-import urllib.request
-from collections.abc import Callable
-from typing import Any
-from urllib.parse import urlparse
-
-Post = Callable[[str, dict[str, Any]], dict[str, Any]]
+from sre_agent.ollama_http import Post, post_json, require_loopback
 
 
 class EmbeddingError(Exception):
     pass
-
-
-def _urllib_post(url: str, body: dict[str, Any]) -> dict[str, Any]:
-    req = urllib.request.Request(
-        url, json.dumps(body).encode(), {"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)
-
-
-def _is_loopback(host: str) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 class OllamaEmbedder:
@@ -36,11 +12,9 @@ class OllamaEmbedder:
         self,
         base_url: str = "http://127.0.0.1:11434",
         model: str = "nomic-embed-text",
-        post: Post = _urllib_post,
+        post: Post = post_json,
     ) -> None:
-        if not _is_loopback(urlparse(base_url).hostname or ""):
-            raise ValueError(f"Ollama host must be loopback, got {base_url}")
-        self._url, self._model, self._post = f"{base_url.rstrip('/')}/api/embed", model, post
+        self._url, self._model, self._post = f"{require_loopback(base_url)}/api/embed", model, post
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

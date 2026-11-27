@@ -54,3 +54,18 @@ def test_gives_up_after_the_retry_budget():
         generate_structured(fake, ASK, Verdict)
 
     assert len(fake.calls) == 2
+
+
+def test_the_retry_message_includes_the_json_schema():
+    # A small model repeats its mistake if it only hears what failed, not what is expected.
+    fake = FakeLLM(
+        [
+            text_response('{"cause": "oom", "confidence": 7}'),
+            text_response('{"cause": "oom", "confidence": 0.7}'),
+        ]
+    )
+
+    generate_structured(fake, ASK, Verdict)
+
+    feedback = fake.calls[1]["messages"][-1]["content"]
+    assert '"maximum": 1' in feedback and '"cause"' in feedback

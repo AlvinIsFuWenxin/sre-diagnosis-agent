@@ -25,7 +25,9 @@ class GuardedAgent:
                     " ".join(e.result for e in result.evidence if not e.is_error),
                 )
             )
-            if not check_citations(result.answer, retrieved).ok:
+            # No retrieved chunks means nothing to cite; whether it should have searched is a
+            # tool-selection question, measured separately.
+            if retrieved and not check_citations(result.answer, retrieved).ok:
                 result.answer = "I can't support an answer with the evidence retrieved."
                 result.status = "declined"
         return result

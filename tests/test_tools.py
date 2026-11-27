@@ -53,3 +53,9 @@ def test_window_minutes_is_bounded(registry):
 def test_unknown_tool_raises(registry):
     with pytest.raises(UnknownToolError, match="drop_database"):
         registry.run("drop_database", {})
+
+
+def test_default_registry_can_be_limited_to_named_tools():
+    names = [s["name"] for s in default_registry({"query_metrics"}).specs()]
+
+    assert names == ["query_metrics"]

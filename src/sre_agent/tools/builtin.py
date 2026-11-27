@@ -44,22 +44,24 @@ def _lookup_docs(args: LookupDocsArgs) -> str:
     return _DOCS.get(args.topic.strip().lower(), f"no doc found for '{args.topic}'")
 
 
-def default_registry() -> ToolRegistry:
-    registry = ToolRegistry()
-    registry.register(
+def default_registry(names: set[str] | None = None) -> ToolRegistry:
+    """The built-in mock tools; pass names to keep only some of them."""
+    tools = [
         Tool(
             "query_metrics",
             "Read a service metric over a recent window (mocked data).",
             QueryMetricsArgs,
             _query_metrics,
-        )
-    )
-    registry.register(
+        ),
         Tool(
             "lookup_docs",
             "Look up a short runbook summary for a Kubernetes failure topic.",
             LookupDocsArgs,
             _lookup_docs,
-        )
-    )
+        ),
+    ]
+    registry = ToolRegistry()
+    for tool in tools:
+        if names is None or tool.name in names:
+            registry.register(tool)
     return registry

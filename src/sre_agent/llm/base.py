@@ -4,6 +4,10 @@ from typing import Any, Protocol
 Message = dict[str, Any]
 
 
+class LLMError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Usage:
     input_tokens: int = 0

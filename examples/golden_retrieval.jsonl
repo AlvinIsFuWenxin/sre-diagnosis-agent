@@ -1,0 +1,12 @@
+{"id": "r1", "question": "What does OOMKilled mean?", "relevant": ["oomkilled"], "category": "exact"}
+{"id": "r2", "question": "container killed after using more RAM than allowed, exit code 137", "relevant": ["oomkilled"], "category": "paraphrase"}
+{"id": "r3", "question": "How do I debug CrashLoopBackOff?", "relevant": ["crashloopbackoff"], "category": "exact"}
+{"id": "r4", "question": "my app starts and dies again and again, and the wait between restarts keeps growing", "relevant": ["crashloopbackoff"], "category": "paraphrase"}
+{"id": "r5", "question": "ImagePullBackOff on a pod using a private registry", "relevant": ["imagepullbackoff"], "category": "exact"}
+{"id": "r6", "question": "node cannot download the container image, unauthorized", "relevant": ["imagepullbackoff"], "category": "paraphrase"}
+{"id": "r7", "question": "pod stuck in Pending with FailedScheduling", "relevant": ["pending-pods"], "category": "exact"}
+{"id": "r8", "question": "nothing schedules my workload because every machine is full", "relevant": ["pending-pods"], "category": "paraphrase"}
+{"id": "r9", "question": "node status NotReady, how to investigate", "relevant": ["node-notready"], "category": "exact"}
+{"id": "r10", "question": "worker machine stopped sending heartbeats to the control plane", "relevant": ["node-notready"], "category": "paraphrase"}
+{"id": "r11", "question": "readiness probe failing, pod removed from service endpoints", "relevant": ["readiness-probe-failures"], "category": "exact"}
+{"id": "r12", "question": "pod is up but gets no traffic because the health check fails during slow startup", "relevant": ["readiness-probe-failures"], "category": "paraphrase"}
