@@ -130,3 +130,12 @@ def test_denied_approval_reaches_the_model_as_an_error_result():
     result = fake.calls[1]["messages"][-1]["content"][0]
     assert result["is_error"] is True and "approval" in result["content"]
     assert ran == []
+
+
+def test_citations_with_slashes_in_the_id_are_recognised():
+    # Real document ids are paths like concepts/workloads/pods/probes.
+    chunk = "concepts/workloads/pods/probes#1"
+
+    assert check_citations(f"Use a startup probe [{chunk}].", retrieved={chunk}).ok
+    invented = check_citations("See [concepts/made/up#3].", retrieved={chunk})
+    assert not invented.ok and invented.unknown == ["concepts/made/up#3"]

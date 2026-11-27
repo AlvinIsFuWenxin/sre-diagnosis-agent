@@ -1,7 +1,5 @@
-import re
-
 from sre_agent.agent import AgentResult, AgentRunner
-from sre_agent.guardrails.checks import check_citations, detect_injection, redact_pii
+from sre_agent.guardrails.checks import CITATION, check_citations, detect_injection, redact_pii
 
 
 class GuardedAgent:
@@ -20,10 +18,7 @@ class GuardedAgent:
 
         if self._require_citations and result.status == "answered":
             retrieved = set(
-                re.findall(
-                    r"\[([\w.-]+#\d+)\]",
-                    " ".join(e.result for e in result.evidence if not e.is_error),
-                )
+                CITATION.findall(" ".join(e.result for e in result.evidence if not e.is_error))
             )
             # No retrieved chunks means nothing to cite; whether it should have searched is a
             # tool-selection question, measured separately.

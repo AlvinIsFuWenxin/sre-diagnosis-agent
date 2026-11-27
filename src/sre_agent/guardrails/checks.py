@@ -55,6 +55,10 @@ def redact_pii(text: str) -> Redaction:
     return Redaction(text, found)
 
 
+# A chunk id is "<doc id>#<index>"; doc ids can be paths such as concepts/workloads/pods/probes.
+CITATION = re.compile(r"\[([\w./-]+#\d+)\]")
+
+
 @dataclass
 class CitationCheck:
     ok: bool
@@ -64,7 +68,7 @@ class CitationCheck:
 
 def check_citations(answer: str, retrieved: set[str]) -> CitationCheck:
     """An answer must cite at least one chunk, written [doc#index], and only retrieved ones."""
-    cited = list(dict.fromkeys(re.findall(r"\[([\w.-]+#\d+)\]", answer)))
+    cited = list(dict.fromkeys(CITATION.findall(answer)))
     if not cited:
         return CitationCheck(False, "no citations")
     unknown = [c for c in cited if c not in retrieved]

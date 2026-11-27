@@ -55,3 +55,17 @@ def test_citations_are_only_demanded_when_chunks_were_retrieved():
 
     assert no_chunks.run("q").status == "answered"
     assert no_evidence.run("q").status == "answered"
+
+
+def test_the_citation_check_is_not_silently_skipped_for_path_style_ids():
+    evidence = [
+        Evidence("search_docs", {}, "[concepts/workloads/pods/probes#1] A startup probe ...")
+    ]
+
+    invented = GuardedAgent(StubAgent("see [concepts/made/up#3]", evidence), require_citations=True)
+    grounded = GuardedAgent(
+        StubAgent("use it [concepts/workloads/pods/probes#1]", evidence), require_citations=True
+    )
+
+    assert invented.run("q").status == "declined"
+    assert grounded.run("q").status == "answered"
