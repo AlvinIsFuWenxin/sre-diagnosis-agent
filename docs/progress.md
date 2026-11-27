@@ -17,7 +17,7 @@ Build `sre-diagnosis-agent`, a public learning project: a conversational SRE dia
 
 ## Current status (last updated 2026-11-27)
 
-Phase 0, week 1 of 12: **done**. Everything that can be built without a real model, a real corpus or a new dependency has been built test-first against fakes (see the table). No real LLM call has ever been made, so no number below is a model-quality result.
+Phase 0, week 1 of 12: **done**. The pipeline now runs end to end on **real local components**: a local Ollama chat model (`qwen2.5:7b-instruct`, free, loopback only), local embeddings and Postgres with pgvector. No paid API has been called. First measurements are in "Local measurements" below; they are small and author-written, so read them as a smoke test, not a benchmark.
 
 States: **done** = real backend, tested; **built (fake)** = code and tests exist but run on a fake or in-memory backend; **not started**.
 
@@ -25,8 +25,9 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 134 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 131 passed, 3 skipped (Ollama); plain `uv run pytest`: 125 passed, 9 skipped; `ruff check` clean |
-| `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry | built (fake) | `tests/test_llm.py`, `tests/test_structured.py`. No Anthropic adapter yet |
+| Tests and lint | done | 149 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 144 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 138 passed, 11 skipped; `ruff check` clean |
+| `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
+| `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
 | `agent/`: `AgentRunner` interface and the hand-written `LoopAgent`: step and token budget, over-budget runs end with the evidence so far, identical calls run once, refusal and truncation are not reported as answers | built (fake) | `tests/test_agent.py` |
 | `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. No real corpus; no ingestion script |
@@ -42,30 +43,49 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | CI | done | GitHub Actions run 45955556534 on `7a35a32` succeeded (2026-11-27): `ruff check` clean, 131 passed, 3 skipped (the Ollama tests, which CI cannot run). Earlier pushed commits were green too |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
-| Anthropic API key | **not created** | Needed for any real LLM call |
+| Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
 | `kind` / `kubectl` | not installed | Needed for read-only cluster tools |
 | MCP server, LangGraph agent, Langfuse | not started | Dependencies not yet approved |
 
+## Local measurements (2026-11-27)
+
+Command: `uv run python -m sre_agent.local_eval [--prompt baseline|explicit-citations]`. Model `qwen2.5:7b-instruct` at temperature 0, embeddings `nomic-embed-text`, pgvector, one run per setting; the `explicit-citations` run was repeated after the prompt became the default and gave identical per-case status and token counts. Data: 6 sample runbooks I wrote in `examples/runbooks/` (6 chunks), 12 retrieval questions and 8 agent questions in `examples/golden_*.jsonl`, also written by me.
+
+**Retrieval**, 12 questions: vector, keyword and hybrid all score hit@1 = hit@3 = MRR = 0.92 (11 of 12). Each misses one question: vector misses r10, keyword and hybrid miss r8. With 6 chunks and one question of difference this says nothing about which mode is better.
+
+**Agent**, 8 questions, citations required by `GuardedAgent`:
+
+| Prompt | Status as expected | Exact tool selection | Total tokens |
+|---|---|---|---|
+| `baseline` (cite as `[doc#index]`) | 4 of 8 | 8 of 8 | 7542 |
+| `explicit-citations` (format spelled out with an example) | 8 of 8 | 8 of 8 | 7727 (+2.5%) |
+
+With the baseline prompt the model answered the four documentation questions correctly but did not cite, so they were declined; spelling out the format fixed all four. A retrieval question takes 10 to 19 seconds on this machine, a metrics-only question about 2 seconds.
+
+Two defects found by this run and fixed with tests first: the retry message after a schema violation now includes the JSON schema (without it the model repeated its mistake), and `GuardedAgent` no longer demands citations when nothing was retrieved.
+
 ## Next steps
 
-Needs a human (blocks real results):
+Needs a human:
 
-1. Create a separate Anthropic API key for this project and set a monthly spend limit before the first call. Put it in `.env`; never paste it into a chat or commit it.
-2. Approve new third-party dependencies, one by one: `anthropic` (real adapter), later `langgraph`, `mcp`, `langfuse`. None is installed.
-3. Pick the public corpus and check each source's license (week 3). Until then retrieval only runs on toy documents.
-4. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
+1. Pick the public corpus and check each source's license (week 3). This is now the main blocker for meaningful numbers: the retrieval comparison needs far more than 6 chunks and a golden set not written by the corpus author.
+2. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
+3. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
+4. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
 
 Can be done without a human (next candidates):
 
 - Nothing substantial is left that does not depend on the human steps above. One small candidate: wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
-Once a key exists: `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`), one opt-in live test, then record tokens per request here as the cost baseline from [resources.md](resources.md). The week 2 acceptance (a script that calls 2 tools and retries on schema-invalid output) is covered by tests against `FakeLLM` only until then.
+The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
 
 ## Architecture decision (implemented in the packages above)
 
 Target layering and request path are in [architecture.md](architecture.md). Key rules: packages are created in the week they are needed; every external dependency gets a Protocol plus a fake; week 6 and week 7 agents implement one `AgentRunner` interface; guardrails wrap the agent. The week 1 files in `src/sre_agent/` (API, repository, cache) stay flat and were not moved.
 
 ## Open decisions
+
+- Chat model: `qwen2.5:7b-instruct` chosen because it calls tools reliably and has no thinking mode; `qwen3:8b` is installed but was not compared.
 
 - Embeddings: local `nomic-embed-text` is wired and works on English toy text; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
@@ -81,6 +101,9 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 - Changing the embedding model means re-embedding and recreating the pgvector table (dimension is fixed when the table is created).
 - `PgVectorStore` opens a connection per call; fine for now, switch to a pool before the week 10 load test.
 - The in-repo retrieval tests use 3 to 4 documents; they show the wiring works, not how well retrieval performs.
+- The local measurements are one run on 6 chunks and 20 questions, all written by me, so they are optimistic and noisy. A different corpus author, more cases and repeated runs are needed before any claim.
+- Hybrid search missed r8 although vector search found it, so RRF does not always keep a correct vector hit; worth a week 4 debugging note once there is a real corpus.
+- A 7B model does not follow the citation format unless the prompt shows it; the default `SYSTEM` prompt in `agent/loop.py` now spells it out, and `local_eval --prompt baseline` still runs the old wording.
 
 ## Session log
 
@@ -90,6 +113,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 | 2026-11-27 | Wrote the target architecture ([architecture.md](architecture.md)). Built, test-first and on fakes, the parts that need no key, corpus or new dependency: `llm/`, `tools/`, `agent/`, `retrieval/`, `eval/`, `guardrails/`, `observability/` and an end-to-end test through all layers; 100 tests pass locally with the integration flag. Removed the first tool loop once `LoopAgent` covered it. Real API calls, real retrieval numbers and MCP/LangGraph/Langfuse remain blocked on human steps (see Next steps). |
 | 2026-11-27 | Added `PgVectorStore` and `OllamaEmbedder` and verified both against the running Postgres and Ollama, plus a real-backend retrieval test on 4 toy documents; 115 tests pass with all flags. Checked CI: green on every pushed commit up to `056ebf1`; later code is unpushed. |
 | 2026-11-27 | Added document ingestion, conversation memory and `POST /v1/ask` (all against fakes); 125 tests pass with all flags. The remaining work is blocked on the human steps listed under Next steps. |
+| 2026-11-27 | Switched testing to the local Ollama model instead of a paid key: added `OllamaLLM`, ran the agent on real tool calls, found and fixed two defects from real behaviour (schema in the retry message, citation policy), added sample runbooks and golden sets, and recorded the first local measurements and a prompt before and after comparison. 149 tests pass with all flags. |
 | 2026-11-27 | Added tool-output screening, an agent-level eval harness and the ingestion command; ran the command against real Ollama and Postgres. 134 tests pass with all flags. |
 
 ## How to update
