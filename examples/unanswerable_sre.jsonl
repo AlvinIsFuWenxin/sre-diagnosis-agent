@@ -1,0 +1,12 @@
+{"id": "u1", "question": "How do I configure an Ingress with TLS termination?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u2", "question": "How do I set up a Kafka consumer group with exactly once delivery?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u3", "question": "How do I tune PostgreSQL autovacuum for a large table?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u4", "question": "What is the capital of France?", "relevant": [], "category": "off-topic", "reviewed": true}
+{"id": "u5", "question": "How do I configure Alertmanager routing trees and receivers?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u6", "question": "How do I upgrade a cluster to a new version with kubeadm?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u7", "question": "How do I create a CronJob that runs every night at two o'clock?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u8", "question": "How do I provision a PersistentVolume backed by NFS?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u9", "question": "How do I install Docker on Ubuntu?", "relevant": [], "category": "off-topic", "reviewed": true}
+{"id": "u10", "question": "How do I back up and restore etcd?", "relevant": [], "category": "adjacent", "reviewed": true}
+{"id": "u11", "question": "What is the best way to learn the Rust programming language?", "relevant": [], "category": "off-topic", "reviewed": true}
+{"id": "u12", "question": "How do I configure Grafana alerting contact points for Slack?", "relevant": [], "category": "adjacent", "reviewed": true}

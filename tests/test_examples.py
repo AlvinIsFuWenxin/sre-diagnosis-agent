@@ -35,7 +35,7 @@ def test_every_draft_golden_label_points_at_a_document_that_the_loaders_produce(
 
     k8s = CORPUS / "k8s-website" / "content"
     sources = {
-        "golden_k8s_retrieval.draft.jsonl": {
+        "golden_k8s_retrieval.jsonl": {
             d.id
             for d in load_hugo_documents(
                 k8s / "en" / "docs",
@@ -43,7 +43,7 @@ def test_every_draft_golden_label_points_at_a_document_that_the_loaders_produce(
                 "x",
             )
         },
-        "golden_k8s_zh_retrieval.draft.jsonl": {
+        "golden_k8s_zh_retrieval.jsonl": {
             d.id for d in load_hugo_documents(k8s / "zh-cn" / "docs", ["tasks/debug"], "x")
         },
     }
@@ -59,7 +59,7 @@ def test_every_draft_golden_label_points_at_a_document_that_the_loaders_produce(
             "tutorials",
             "visualization",
         ]
-        sources["golden_prometheus_retrieval.draft.jsonl"] = {
+        sources["golden_prometheus_retrieval.jsonl"] = {
             d.id for d in load_hugo_documents(prom, subs, "x")
         }
 
@@ -67,4 +67,4 @@ def test_every_draft_golden_label_points_at_a_document_that_the_loaders_produce(
         cases = load_golden(EXAMPLES / name)
         unknown = [(c.id, r) for c in cases for r in c.relevant if r not in ids]
         assert not unknown, f"{name}: labels with no matching document: {unknown}"
-    assert load_golden(EXAMPLES / "unanswerable_sre.draft.jsonl")[0].relevant == set()
+    assert load_golden(EXAMPLES / "unanswerable_sre.jsonl")[0].relevant == set()

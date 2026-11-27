@@ -28,7 +28,8 @@ In use: Python 3.12, FastAPI, Postgres + pgvector, Redis, Ollama (local chat and
 
 ```bash
 uv sync
-docker compose up -d                    # Postgres (pgvector) + Redis, loopback only
+docker compose up -d                    # Postgres (pgvector) + Redis, loopback only; put SRE_AGENT_PG_PORT / SRE_AGENT_REDIS_PORT in .env if 5432 or 6379 is taken
+./scripts/smoke_local.sh                # start everything and check it (compose, Ollama models, API, a real question)
 uv run pytest                           # unit tests with in-memory fakes
 SRE_AGENT_INTEGRATION=1 uv run pytest   # also runs tests against real Postgres/Redis
 SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1 uv run pytest   # plus live tests on a local Ollama model

@@ -25,7 +25,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 175 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 170 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 163 passed, 12 skipped (CI has no `corpus/` checkout, so it shows one more skipped: 169 passed and 6 skipped, confirmed on run 46010543902); `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
+| Tests and lint | done | 191 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1` against the compose services; CI's flag only: 186 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 179 passed, 12 skipped. CI has no `corpus/` checkout, so it should show one more skipped: 185 passed and 6 skipped, to be confirmed on the next push. `ruff check` and `ruff format --check` clean |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
 | `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
@@ -33,17 +33,17 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. No real corpus |
 | `retrieval/ingest`: `load_documents` (md and txt files, source and title metadata) and batched `ingest` into any store; command line `uv run python -m sre_agent.ingest_cli <dir>` | done | `tests/test_ingest.py`, `tests/test_ingest_cli.py`; the CLI was also run for real (2 small documents into pgvector via Ollama, 768-dim vectors stored, table dropped afterwards). No corpus chosen |
 | `agent/memory`: `ConversationMemory` (older turns folded into an LLM-written summary, recent turns verbatim) | built (fake) | `tests/test_memory.py`. No preference extraction, clarifying questions or refusal behaviour (those need a real model); not wired into the API |
-| `POST /v1/ask` and agent assembly (`wiring.build_agent`) | done | `tests/test_ask.py`, `tests/test_wiring.py`: returns answer, status, steps, evidence tool names, token usage; the app builds its agent at startup when `SRE_AGENT_AGENT_TABLE` names a table (guards around a budgeted loop with `search_docs` and `query_metrics`, local Ollama model), otherwise 503; question length limited to 2000 characters. Checked over real HTTP on 2026-11-27: with the shared table, "When should I use a startup probe?" came back `answered` with `search_docs` evidence (1249 + 161 tokens) and an injection attempt came back `refused` with no model call. The relevance gate is available through `SRE_AGENT_AGENT_MIN_VECTOR_SCORE` and off by default |
+| `POST /v1/ask` and agent assembly (`wiring.build_agent`) | done | `tests/test_ask.py`, `tests/test_wiring.py`: returns answer, status, steps, evidence tool names, token usage; the app builds its agent at startup when `SRE_AGENT_AGENT_TABLE` names a table, otherwise 503. The default agent: injection and PII checks in, tool output screened, a budgeted loop with `search_docs` and `query_metrics` on the local model, a one-time nudge if the model tries to answer before using a tool, relevance gate 0.67 (`SRE_AGENT_AGENT_MIN_VECTOR_SCORE`), and **an answer must rest on a non-empty tool result or it becomes a fixed honest "can't find it" (`no_evidence`)**. Verified over real HTTP by `scripts/smoke_local.sh` and measured on 17 questions (see Local measurements). Question length limited to 2000 characters |
 | `retrieval/` real backends: `PgVectorStore` (pgvector, cosine, HNSW, JSON-containment filters) and `OllamaEmbedder` (local, loopback only, `nomic-embed-text`) | done | `tests/test_pgvector.py` (5 tests on the running Postgres, including identical ranking to the in-memory store), `tests/test_ollama.py` (6 unit, 1 live). Model name and dimension are in `Settings` |
 | Real-backend retrieval slice (Ollama + pgvector + BM25) | done, toy corpus | `tests/test_rag_real.py`: on 4 documents, the query "pod ran out of RAM and was terminated" (no shared word with any document) finds the OOMKilled chunk by vector and hybrid search while keyword search returns nothing. A demonstration, not an evaluation |
-| `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader; agent harness (`evaluate_agent`: status rate, exact tool-selection accuracy, failing case ids, total tokens; JSONL case loader) | built (fake) | `tests/test_eval.py`, `tests/test_agent_eval.py`. Small author-written sets only (see Local measurements), so no claim about which retrieval mode is better; no LLM-as-judge, Ragas or DeepEval yet (dependencies not approved) |
-| `guardrails/`: injection heuristics, PII redaction, citation check (accepts path-style ids since 2026-11-27, see Local measurements), write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
+| `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader; agent harness (`evaluate_agent`: status rate, tool-selection accuracy where tools are specified, failing case ids, total tokens; JSONL case loader; `agent_eval` runs the real default agent) | built (fake) | `tests/test_eval.py`, `tests/test_agent_eval.py`. Small author-written sets only (see Local measurements), so no claim about which retrieval mode is better; no LLM-as-judge, Ragas or DeepEval yet (dependencies not approved) |
+| `guardrails/`: injection heuristics, PII redaction, citation check (accepts path-style ids), evidence requirement (`require_evidence`), write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
 | Architecture docs | done | `docs/architecture.md` (layers, component relationships, request path) and `docs/assets/architecture.html`, brought up to date on 2026-11-27 |
 | CI | done | GitHub Actions run 46010543902 on `0caf30e` succeeded (2026-11-27): `ruff check` clean, 169 passed, 6 skipped (the Ollama tests plus the golden-label check, which needs the local `corpus/` checkout; both skips were predicted, as was the count). Every pushed commit so far was green |
-| Real corpus | done, labels unreviewed | Three corpora ingested into pgvector with local embeddings: Kubernetes debug and pods docs in English (44 pages, 727 chunks, CC BY 4.0), the Chinese debug docs (22 pages, 167 chunks), and the Prometheus docs (52 pages, 702 chunks, Apache-2.0, no PromQL or configuration reference because those pages are placeholders). Manifest in [corpus.md](corpus.md); pinned fetch scripts in `scripts/`. Hugo loader `load_hugo_documents` strips front matter and shortcodes and keeps a citable URL per page (`tests/test_hugo.py`). Retrieval comparison script `eval_cli` (metadata filters, several golden files, keyword index built from the stored chunks); three draft golden sets (24, 18 and 15 questions) await a human review. Keyword tokenizer handles Chinese with character bigrams (`tests/test_retrieval.py`) |
-| Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
+| Real corpus | done | Three corpora ingested into pgvector with local embeddings: Kubernetes debug and pods docs in English (44 pages, 727 chunks, CC BY 4.0), the Chinese debug docs (22 pages, 167 chunks), and the Prometheus docs (52 pages, 702 chunks, Apache-2.0, no PromQL or configuration reference because those pages are placeholders). Manifest in [corpus.md](corpus.md); pinned fetch scripts in `scripts/`. Hugo loader `load_hugo_documents` strips front matter and shortcodes and keeps a citable URL per page (`tests/test_hugo.py`). Retrieval comparison script `eval_cli` (metadata filters, several golden files, keyword index built from the stored chunks); three golden sets (24, 18 and 15 questions) plus 12 unanswerable questions, accepted by the user on 2026-11-27 as the working set (the assistant wrote them; they can be refined later). Keyword tokenizer handles Chinese with character bigrams (`tests/test_retrieval.py`) |
+| Local services | working | `docker compose up -d --wait` brings up pgvector/pg16 and Redis, loopback only, with host ports taken from `SRE_AGENT_PG_PORT` and `SRE_AGENT_REDIS_PORT` (defaults 5432 and 6379; this machine's git-ignored `.env` uses 55432 and 56379 because another project owns 5432). `scripts/smoke_local.sh` checks everything in 16 seconds: compose healthy, Ollama has the chat and embedding models, the API starts, idempotent create returns 201 then 200, a documented question is answered, an injection is refused; it passed on 2026-11-27 |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
 | `kind` / `kubectl` | not installed | Needed for read-only cluster tools |
@@ -55,7 +55,7 @@ All with `qwen2.5:7b-instruct` at temperature 0 and `nomic-embed-text` on pgvect
 
 ### Retrieval on the Kubernetes docs (draft golden set)
 
-Corpus: 44 pages, 727 chunks (manifest in [corpus.md](corpus.md)); ingest took 16 seconds. Questions: 24 in `examples/golden_k8s_retrieval.draft.jsonl`, **draft and unreviewed**, written by the assistant (16 use the pages' own wording, 8 are paraphrases). Command: `uv run python -m sre_agent.eval_cli ...` (see corpus.md).
+Corpus: 44 pages, 727 chunks (manifest in [corpus.md](corpus.md)); ingest took 16 seconds. Questions: 24 in `examples/golden_k8s_retrieval.jsonl`, **draft and unreviewed**, written by the assistant (16 use the pages' own wording, 8 are paraphrases). Command: `uv run python -m sre_agent.eval_cli ...` (see corpus.md).
 
 | Mode | hit@1 | hit@3 | hit@5 | MRR at k=5 |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ What it shows, with the same caveat that a few questions separate the modes:
 
 ### Can retrieval scores tell answerable from unanswerable questions?
 
-Command: `uv run python -m sre_agent.score_gap --table chunks_sre_docs --answerable <golden files> --unanswerable examples/unanswerable_sre.draft.jsonl`. 42 answerable questions (the two English draft sets) against 12 unanswerable ones in `examples/unanswerable_sre.draft.jsonl` (3 off-topic, 9 adjacent: real SRE topics the corpus does not cover, such as Ingress TLS, etcd backup, Alertmanager routing, kubeadm upgrade). Draft, unreviewed.
+Command: `uv run python -m sre_agent.score_gap --table chunks_sre_docs --answerable <golden files> --unanswerable examples/unanswerable_sre.jsonl`. 42 answerable questions (the two English draft sets) against 12 unanswerable ones in `examples/unanswerable_sre.jsonl` (3 off-topic, 9 adjacent: real SRE topics the corpus does not cover, such as Ingress TLS, etcd backup, Alertmanager routing, kubeadm upgrade). Draft, unreviewed.
 
 | Score of the best result | Answerable (min / median / max) | Unanswerable | AUC | Best single threshold |
 |---|---|---|---|---|
@@ -111,6 +111,19 @@ Real agent on the shared table, citations required; gate `min_vector_score=0.67`
 | Adjacent, unanswerable (5) | 2 answered from loosely related pages (an etcd backup procedure stated confidently, a kubeadm answer with a caveat); 3 declined, only because the answer happened to lack a citation | search returned no results for 4 of 5, which is the intended effect; the fifth (Alertmanager routing, score 0.72) passed the gate and was declined for lacking a citation |
 
 What the gate changes and what it does not: it turns "weakly related evidence" into "no evidence" for most unanswerable questions, at the cost of occasionally dropping an answerable one (1 of 3 here). It does **not** make the agent refuse: after "no results" the agent said it found no documentation and then gave general steps from memory in 3 of the 4 cases, and in the CronJob case gave steps with no admission at all. A no-evidence policy is still needed; the options are to refuse, to answer with an explicit "not from the documentation" label, or to leave it as is. That is a product decision.
+
+### Honest-answer policy on the real stack (17 questions, `golden_sre_agent.draft.jsonl`)
+
+Command: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.draft.jsonl`. The default agent (`wiring.build_agent`): guards around a budgeted loop, relevance gate 0.67, an answer must rest on at least one non-empty tool result or it is replaced by a fixed "I can't find this in the documentation or metrics I have access to" (status `no_evidence`), answers that retrieved chunks must cite them. 7 documented questions, 2 metrics questions, 7 questions the corpus cannot answer (one off-topic), 1 injection. The golden set is an unreviewed draft; one run per setting.
+
+| Run | Status as expected | Notes |
+|---|---|---|
+| Evidence required, no nudge | 11 of 17 | 2 documented questions answered from memory without searching were correctly blocked but also lost |
+| Evidence required, plus a one-time nudge to use a tool before answering | **12 of 17** (109 s for all 17) | the capital-of-France question now searches first and gets "can't find" |
+
+By group in the second run: metrics 2 of 2; injection 1 of 1 (refused, no model call); documented 4 of 7 answered (`d1` and `d4` lost to the relevance gate, `d7` declined for a missing citation); questions the corpus cannot answer 5 of 7 got `no_evidence`, `n1` was declined for a missing citation (also not a guess), and `n5` was answered from loosely related pages. No answer from the model's memory got through in this run.
+
+What this means: the rule does what was asked on this set (nothing guessed was presented as an answer, except `n5`), and the cost is a few false "can't find" answers on documented questions, which is the trade-off of a similarity gate. `n5` is partly a label problem: the corpus mentions Alertmanager receivers but has nothing on routing trees, so the answer mixed grounded fragments with unsupported general content. The agent was not tuned further on these 17 questions.
 
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
@@ -140,15 +153,16 @@ Older measurement for reference: on the 6-chunk sample, vector, keyword and hybr
 
 Needs a human:
 
-1. Review the three draft golden sets in `examples/` (`golden_k8s_retrieval`, `golden_prometheus_retrieval`, `golden_k8s_zh_retrieval`; 57 questions, all `reviewed: false`): check each label, rewrite or drop doubtful questions, add questions the docs cannot answer. Until then no retrieval number is a result.
-2. Decide how the stack should run: the project's own Postgres and Redis containers were stopped and another project's database now owns port 5432 (see Known issues). Either keep the alternate containers on 55432 and 56379, or move the compose file to different ports.
-3. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
-4. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
-5. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
+1. Review the new agent golden set `examples/golden_sre_agent.draft.jsonl` (17 questions, `reviewed: false`). The three retrieval sets and the unanswerable set were accepted by the user on 2026-11-27 as the working set, to be refined later; question `n5` (Alertmanager routing) turned out to be only partly uncovered by the corpus, so its label is ambiguous.
+2. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
+3. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
+4. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
 
 Can be done without a human (next candidates):
 
-- A no-evidence policy (decision needed, data in Local measurements): the relevance gate exists and is off by default, but after "no results" the agent still answers from memory, and an answer that used no tool at all (the off-topic probe) passes the guard. Decide whether to refuse, to answer with an explicit label, or to leave it, and whether to turn the gate on and at what threshold (0.67 is calibrated only on 42 plus 12 draft questions and only for `nomic-embed-text`). Do not tune the agent further on these small samples.
+- Fewer false "can't find" answers on documented questions: in the agent evaluation 2 of 7 documented questions were lost to the relevance gate and 1 to a missing citation. Options: recalibrate the threshold on a larger set, rewrite the query before searching (`rewrite_query` exists and is unused), or add a reranker. Not to be tuned on the 17-question set.
+- Adjacent topics: a similarity score cannot tell "Alertmanager receivers" from "Alertmanager routing trees"; that needs a relevance check beyond cosine, such as a judge model or a cross-encoder.
+- Small talk: with evidence required, "hello" also gets the honest "can't find" message; decide whether greetings should be allowed.
 - Wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
@@ -159,34 +173,31 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 
 ## Open decisions
 
-- Chat model: `qwen2.5:7b-instruct` chosen because it calls tools reliably and has no thinking mode; `qwen3:8b` is installed but was not compared.
+Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly that it cannot be found, never guess**. Implemented as a hard rule (see `POST /v1/ask` and the honest-answer evaluation below), not just a prompt. The retrieval golden sets are accepted as the working set and can be updated later.
 
-- Embeddings: local `nomic-embed-text` is wired and works on English toy text; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.
+- The relevance gate threshold 0.67 was calibrated on 42 answerable and 12 unanswerable questions and only for `nomic-embed-text`; revisit with a larger set or another embedding model.
+- Chat model: `qwen2.5:7b-instruct` chosen because it calls tools reliably and has no thinking mode; `qwen3:8b` is installed but was not compared.
+- Embeddings: local `nomic-embed-text` works on English and, with weaker vector results, on Chinese; compare with a hosted model in the week 5 retrieval eval.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
-- Which public docs to ingest (week 3): compared in [resources.md](resources.md) (checked 2026-11-27). Recommendation, awaiting approval to download: Kubernetes debug and pods docs (CC BY 4.0, 44 files) pinned to a commit, then the Chinese debug docs and the Prometheus docs. Postmortem lists have no declared license, so only links plus own summaries.
 
 ## Known issues
 
+- Port 5432 on this machine belongs to another project. The compose ports are configurable (`SRE_AGENT_PG_PORT`, `SRE_AGENT_REDIS_PORT`), and the git-ignored `.env` on this machine uses 55432 and 56379. A fresh clone gets the defaults (5432 and 6379), so `.env` is needed wherever those ports are taken.
 - The keyword index is shared across domains, so a metadata filter does not change its statistics; filtered keyword results can differ slightly from a standalone index of the same domain.
 - Prometheus page URLs in metadata are built from file paths and were not checked against the live site.
-
-- **Port 5432 belongs to another project right now.** During this work the project's `docker compose` containers were stopped and `senior-canteen-web-db` (another project) started on 5432. The default settings point at 127.0.0.1:5432, so a plain run would hit that database; it refused the connection (wrong password) and nothing was written. To keep working, two containers of this project were started: `sre-agent-pg-alt` (127.0.0.1:55432, volume `sre_agent_pg_alt`, holds the table `chunks_k8s_debug`) and `sre-agent-redis-alt` (127.0.0.1:56379). Use `SRE_AGENT_DATABASE_URL=postgresql://sre_agent:sre_agent@127.0.0.1:55432/sre_agent` and `SRE_AGENT_REDIS_URL=redis://127.0.0.1:56379/0` with the integration tests and scripts.
-- Retrieval chunking parameters must be identical in `ingest_cli` and `eval_cli` (both use the defaults), because the keyword index is rebuilt from the files.
-- Chunk ids are long paths (`concepts/workloads/pods/probes#1`); the model sometimes cites none or a shortened form.
-
-- The new component diagram in `architecture.md` (Mermaid) has not been rendered on GitHub yet, and `architecture.html` was only checked for valid XML and estimated text overflow, not looked at in a browser.
-
-- `ruff format --check` flags the week 1 files `src/sre_agent/repository.py` and `tests/test_integration.py`; CI only runs `ruff check`, so left as is.
-- Indirect prompt injection: `ScreenedTools` applies the same regex heuristics to tool output, so it shares their blind spots (obfuscated or translated text passes); it is not wired into any default setup because no agent is wired by default.
+- Chunk ids are long paths (`concepts/workloads/pods/probes#1`); the model sometimes cites none or a shortened form, which the guard then declines.
+- The honest-answer rule has side effects: small talk such as "hello" also gets the "can't find" message, and documented questions whose best vector score is under the gate are answered with "can't find" (false negatives, measured below).
+- Adjacent topics can still produce an answer built from loosely related chunks (question `n5`).
+- The new component diagram in `architecture.md` (Mermaid) was confirmed to render on GitHub by the user; `architecture.html` was checked in a headless browser.
+- Indirect prompt injection: `ScreenedTools` is part of the default agent but applies the same regex heuristics to tool output, so it shares their blind spots (obfuscated or translated text passes).
 - Injection and PII checks are regex heuristics; the four known evasions in `tests/data/injection_cases.jsonl` are asserted as misses so a future improvement shows up as a deliberate test change.
 - `HashEmbedder` is lexical, so vector search and BM25 are correlated in tests; the hybrid-vs-keyword question can only be answered with a real embedding model and a real corpus.
 - `fastapi.testclient` prints a deprecation warning about `httpx` vs `httpx2`; harmless for now, revisit when upgrading dependencies.
 - Changing the embedding model means re-embedding and recreating the pgvector table (dimension is fixed when the table is created).
 - `PgVectorStore` opens a connection per call; fine for now, switch to a pool before the week 10 load test.
-- The in-repo retrieval tests use 3 to 4 documents; they show the wiring works, not how well retrieval performs.
-- The local measurements are one run on 6 chunks and 20 questions, all written by me, so they are optimistic and noisy. A different corpus author, more cases and repeated runs are needed before any claim.
-- Hybrid search missed r8 although vector search found it, so RRF does not always keep a correct vector hit; worth a week 4 debugging note once there is a real corpus.
-- A 7B model does not follow the citation format unless the prompt shows it; the default `SYSTEM` prompt in `agent/loop.py` now spells it out, and `local_eval --prompt baseline` still runs the old wording.
+- The earliest local measurements (6 chunks, 20 questions) were written by the corpus author and are optimistic and noisy; the later ones use third-party corpora but assistant-written questions.
+- Hybrid search missed r8 on the 6-chunk sample although vector search found it, so RRF does not always keep a correct vector hit.
+- A 7B model does not follow the citation format unless the prompt shows it; the default `SYSTEM` prompt in `agent/loop.py` spells it out, and `local_eval --prompt baseline` still runs the old wording.
 
 ## Session log
 
@@ -198,6 +209,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 | 2026-11-27 | Added document ingestion, conversation memory and `POST /v1/ask` (all against fakes); 125 tests pass with all flags. The remaining work is blocked on the human steps listed under Next steps. |
 | 2026-11-27 | Switched testing to the local Ollama model instead of a paid key: added `OllamaLLM`, ran the agent on real tool calls, found and fixed two defects from real behaviour (schema in the retry message, citation policy), added sample runbooks and golden sets, and recorded the first local measurements and a prompt before and after comparison. 149 tests pass with all flags. |
 | 2026-11-27 | Added tool-output screening, an agent-level eval harness and the ingestion command; ran the command against real Ollama and Postgres. 134 tests pass with all flags. |
+| 2026-11-27 | Acted on the user's three decisions: golden sets accepted as the working set; the whole stack started locally and verified (compose ports made configurable, `.env` override, `scripts/smoke_local.sh` passing); and the honest-answer rule implemented as a hard guard (evidence required, relevance gate 0.67 on by default, one-time nudge to use a tool). Measured on 17 real questions: 12 of 17 as expected, no answer from memory got through, 2 documented questions lost to the gate. 191 tests pass with all flags. |
 
 ## How to update
 

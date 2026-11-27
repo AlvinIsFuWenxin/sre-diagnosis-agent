@@ -1,8 +1,8 @@
 """Can retrieval scores tell answerable questions from unanswerable ones?
 
     uv run python -m sre_agent.score_gap --table chunks_sre_docs \\
-        --answerable examples/golden_k8s_retrieval.draft.jsonl examples/golden_prometheus_retrieval.draft.jsonl \\
-        --unanswerable examples/unanswerable_sre.draft.jsonl
+        --answerable examples/golden_k8s_retrieval.jsonl examples/golden_prometheus_retrieval.jsonl \\
+        --unanswerable examples/unanswerable_sre.jsonl
 """
 
 import argparse

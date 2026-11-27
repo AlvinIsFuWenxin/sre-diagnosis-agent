@@ -1,7 +1,7 @@
 """Compare retrieval modes on an ingested table; the keyword index is built from the stored chunks.
 
     uv run python -m sre_agent.eval_cli --table chunks_k8s_debug \\
-        --golden examples/golden_k8s_retrieval.draft.jsonl [--filter domain=kubernetes]
+        --golden examples/golden_k8s_retrieval.jsonl [--filter domain=kubernetes]
 """
 
 import argparse

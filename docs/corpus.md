@@ -14,7 +14,7 @@ What is ingested, where it came from, and how to rebuild it. The corpus itself i
 | License | CC BY 4.0. GitHub reports `CC-BY-4.0` and the `LICENSE` file at the repository root is the Creative Commons Attribution 4.0 text. Per-file third-party notices inside the docs were not checked |
 | Attribution | Content copyright The Kubernetes Authors, CC BY 4.0, from https://kubernetes.io/docs/. Changes made here: front matter, shortcodes and HTML comments removed; text split into chunks. Every chunk keeps its page URL in metadata (`url`) so answers can link back |
 | Embeddings | `nomic-embed-text` via local Ollama, 768 dimensions |
-| Tables | `chunks_k8s_debug` (standalone) and `chunks_sre_docs` (shared with the Prometheus pages, metadata `domain=kubernetes`); pgvector, cosine, HNSW |
+| Table | `chunks_sre_docs` (shared with the Prometheus pages, metadata `domain=kubernetes`); pgvector, cosine, HNSW. An earlier standalone table `chunks_k8s_debug` was dropped with the temporary database; recreate it with the same ingest command if wanted |
 
 Sparse checkout also brings in the index pages of the parent directories and a few non-doc files (including one Python script). They are not ingested, and nothing from the checkout is ever executed.
 
@@ -40,7 +40,7 @@ uv run python -m sre_agent.ingest_cli corpus/k8s-website/content/zh-cn/docs --fo
 
 # Compare retrieval modes
 uv run python -m sre_agent.eval_cli --table chunks_sre_docs --filter domain=kubernetes \
-  --golden examples/golden_k8s_retrieval.draft.jsonl
+  --golden examples/golden_k8s_retrieval.jsonl
 ```
 
 `eval_cli` builds the keyword index from the chunks stored in the table, so ingest and evaluation always see the same chunks.
@@ -64,14 +64,16 @@ Same repository, license and pinned commit as above; path `content/zh-cn/docs/ta
 
 ## Golden sets
 
-All **drafts, `reviewed: false`**, written by the assistant from page headings and keyword searches of the pages, not by a person who knows the docs, so some labels may be ambiguous. They need a human review before any number from them is quoted as a result.
+The retrieval sets and the unanswerable set were written by the assistant from page headings and keyword searches of the pages, and **accepted by the user on 2026-11-27 as the working set** (`reviewed: true`), to be refined later; some labels may still be ambiguous. The agent set `golden_sre_agent.draft.jsonl` is new and still `reviewed: false`.
 
 | File | Questions | Table |
 |---|---|---|
-| `examples/golden_k8s_retrieval.draft.jsonl` | 24 (16 in the pages' own wording, 8 paraphrased) | `chunks_k8s_debug`, or `chunks_sre_docs` with `--filter domain=kubernetes` |
-| `examples/golden_prometheus_retrieval.draft.jsonl` | 18 (12 own wording, 6 paraphrased) | `chunks_sre_docs` with `--filter domain=prometheus` |
-| `examples/golden_k8s_zh_retrieval.draft.jsonl` | 15 (12 own wording, 3 paraphrased), in Chinese | `chunks_k8s_zh_debug` |
+| `examples/golden_k8s_retrieval.jsonl` | 24 (16 in the pages' own wording, 8 paraphrased) | `chunks_k8s_debug`, or `chunks_sre_docs` with `--filter domain=kubernetes` |
+| `examples/golden_prometheus_retrieval.jsonl` | 18 (12 own wording, 6 paraphrased) | `chunks_sre_docs` with `--filter domain=prometheus` |
+| `examples/golden_k8s_zh_retrieval.jsonl` | 15 (12 own wording, 3 paraphrased), in Chinese | `chunks_k8s_zh_debug` |
 
-`examples/unanswerable_sre.draft.jsonl` holds 12 questions the corpus cannot answer (empty `relevant`), used by `score_gap`.
+`examples/unanswerable_sre.jsonl` holds 12 questions the corpus cannot answer (empty `relevant`), used by `score_gap`.
+
+`examples/golden_sre_agent.draft.jsonl` holds 17 agent questions with expected statuses (`answered`, `no_evidence`, `refused`; `"tools": null` means the tools are not checked) for `agent_eval`, which runs the real default agent: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.draft.jsonl` (needs the compose services, Ollama and `SRE_AGENT_AGENT_TABLE`).
 
 The two English files can be passed together to `eval_cli --golden` to test retrieval across both domains without a filter. The older `examples/golden_retrieval.jsonl` and `golden_agent.jsonl` belong to the six sample runbooks in `examples/runbooks/`, which are original text written for this project.
