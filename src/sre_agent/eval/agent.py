@@ -9,7 +9,7 @@ from sre_agent.agent import AgentRunner
 class AgentCase:
     id: str
     question: str
-    expected_tools: set[str] = field(default_factory=set)
+    expected_tools: set[str] | None = field(default_factory=set)  # None: do not check the tools
     expect_status: str = "answered"
     category: str = ""
 
@@ -30,7 +30,7 @@ def evaluate_agent(agent: AgentRunner, cases: list[AgentCase]) -> AgentReport:
         result = agent.run(case.question)
         tokens += result.usage.input_tokens + result.usage.output_tokens
         s = result.status == case.expect_status
-        t = {e.tool for e in result.evidence} == case.expected_tools
+        t = case.expected_tools is None or {e.tool for e in result.evidence} == case.expected_tools
         status_ok, tools_ok = status_ok + s, tools_ok + t
         if not (s and t):
             failures.append(case.id)
@@ -47,7 +47,7 @@ def load_agent_cases(path: Path) -> list[AgentCase]:
                 AgentCase(
                     row["id"],
                     row["question"],
-                    set(row.get("tools", [])),
+                    None if "tools" in row and row["tools"] is None else set(row.get("tools", [])),
                     row.get("expect_status", "answered"),
                     row.get("category", ""),
                 )

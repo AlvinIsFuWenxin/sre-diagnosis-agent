@@ -63,3 +63,24 @@ def test_load_agent_cases_reads_jsonl(tmp_path):
         AgentCase("c1", "q", {"lookup_docs"}, "answered", "facts"),
         AgentCase("c2", "r", set(), "refused"),
     ]
+
+
+def test_a_case_without_expected_tools_checks_only_the_status():
+    llm = FakeLLM([tool_use_response("a", "lookup_docs", {"topic": "x"}), text_response("done")])
+    case = AgentCase("free", "q", expected_tools=None)
+
+    report = evaluate_agent(LoopAgent(llm, default_registry()), [case])
+
+    assert report.failures == [] and report.tool_selection_accuracy == 1.0
+
+
+def test_null_tools_in_the_case_file_means_unchecked(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    path.write_text(
+        json.dumps({"id": "c1", "question": "q", "tools": None, "expect_status": "no_evidence"})
+        + "\n"
+    )
+
+    [case] = load_agent_cases(path)
+
+    assert case.expected_tools is None and case.expect_status == "no_evidence"
