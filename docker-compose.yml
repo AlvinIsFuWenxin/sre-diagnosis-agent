@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: sre_agent
       POSTGRES_PASSWORD: sre_agent
       POSTGRES_DB: sre_agent
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:${SRE_AGENT_PG_PORT:-5432}:5432"]  # override in .env if 5432 is taken
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sre_agent"]
@@ -14,7 +14,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["127.0.0.1:${SRE_AGENT_REDIS_PORT:-6379}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
