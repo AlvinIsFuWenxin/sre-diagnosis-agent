@@ -6,9 +6,10 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
+from .agent import AgentRunner
 from .cache import Cache, RedisCache
 from .config import Settings
-from .models import Incident, IncidentIn
+from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, UsageOut
 from .repository import IncidentRepo, PgIncidentRepo
 
 PENDING = "pending"
@@ -18,8 +19,12 @@ def create_app(
     settings: Settings | None = None,
     repo: IncidentRepo | None = None,
     cache: Cache | None = None,
+    agent: AgentRunner | None = None,
 ) -> FastAPI:
-    """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup."""
+    """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
+
+    /v1/ask needs an agent; none is wired by default until a real LLM adapter exists.
+    """
     cfg = settings or Settings()
 
     @asynccontextmanager
@@ -49,6 +54,19 @@ def create_app(
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/v1/ask", response_model=AskOut)
+    def ask(body: AskIn) -> AskOut:  # sync on purpose: agent.run blocks, FastAPI uses a thread
+        if agent is None:
+            raise HTTPException(503, "LLM not configured")
+        r = agent.run(body.question)
+        return AskOut(
+            answer=r.answer,
+            status=r.status,
+            steps=r.steps,
+            evidence=[EvidenceOut(tool=e.tool, is_error=e.is_error) for e in r.evidence],
+            usage=UsageOut(input_tokens=r.usage.input_tokens, output_tokens=r.usage.output_tokens),
+        )
 
     @app.post("/v1/incidents", response_model=Incident, status_code=201)
     async def create_incident(
