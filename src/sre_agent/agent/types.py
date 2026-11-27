@@ -1,0 +1,34 @@
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from sre_agent.llm import Usage
+
+
+@dataclass(frozen=True)
+class Budget:
+    max_steps: int = 8  # LLM calls
+    max_tokens: int = 50_000  # input plus output, summed over the run
+
+
+@dataclass(frozen=True)
+class Evidence:
+    tool: str
+    args: dict[str, Any]
+    result: str
+    is_error: bool = False
+
+
+@dataclass
+class AgentResult:
+    answer: str
+    # answered | budget_exhausted | truncated | refused | declined
+    status: str
+    evidence: list[Evidence] = field(default_factory=list)
+    steps: int = 0
+    usage: Usage = field(default_factory=Usage)
+
+
+class AgentRunner(Protocol):
+    """The seam between the hand-written loop (W6) and the LangGraph rewrite (W7)."""
+
+    def run(self, question: str) -> AgentResult: ...

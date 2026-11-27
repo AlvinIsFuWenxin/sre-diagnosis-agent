@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
@@ -25,6 +25,15 @@ class Tool:
     description: str
     args_model: type[BaseModel]
     func: Callable[[Any], str]
+    writes: bool = False  # write tools need approval (see guardrails)
+
+
+class ToolSource(Protocol):
+    """What the tool loop needs; ToolRegistry and GuardedRegistry both fit."""
+
+    def specs(self) -> list[dict[str, Any]]: ...
+
+    def run(self, name: str, raw_args: dict[str, Any]) -> str: ...
 
 
 class ToolRegistry:
@@ -33,6 +42,10 @@ class ToolRegistry:
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
+
+    def is_write(self, name: str) -> bool:
+        tool = self._tools.get(name)
+        return tool is not None and tool.writes
 
     def specs(self) -> list[dict[str, Any]]:
         return [

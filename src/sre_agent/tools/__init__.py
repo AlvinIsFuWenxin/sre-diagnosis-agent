@@ -4,14 +4,18 @@ from sre_agent.tools.registry import (
     ToolArgError,
     ToolError,
     ToolRegistry,
+    ToolSource,
     UnknownToolError,
 )
+from sre_agent.tools.search import search_docs_tool
 
 __all__ = [
     "Tool",
     "ToolArgError",
     "ToolError",
     "ToolRegistry",
+    "ToolSource",
     "UnknownToolError",
     "default_registry",
+    "search_docs_tool",
 ]
