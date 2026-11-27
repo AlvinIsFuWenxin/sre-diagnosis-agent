@@ -1,0 +1,18 @@
+{"id": "p1", "question": "What are the four Prometheus metric types?", "relevant": ["concepts/metric_types"], "category": "exact", "reviewed": false}
+{"id": "p2", "question": "What should I alert on for an online serving system?", "relevant": ["practices/alerting"], "category": "exact", "reviewed": false}
+{"id": "p3", "question": "How do I enable the query log in Prometheus?", "relevant": ["guides/query-log"], "category": "exact", "reviewed": false}
+{"id": "p4", "question": "How do I monitor a host with the Node Exporter?", "relevant": ["guides/node-exporter"], "category": "exact", "reviewed": false}
+{"id": "p5", "question": "Should I use the Pushgateway for batch jobs?", "relevant": ["practices/pushing"], "category": "exact", "reviewed": false}
+{"id": "p6", "question": "How do I tune remote write shards and capacity?", "relevant": ["practices/remote_write"], "category": "exact", "reviewed": false}
+{"id": "p7", "question": "What are the naming conventions for metrics and labels?", "relevant": ["practices/naming"], "category": "exact", "reviewed": false}
+{"id": "p8", "question": "How do I send OpenTelemetry metrics to Prometheus?", "relevant": ["guides/opentelemetry"], "category": "exact", "reviewed": false}
+{"id": "p9", "question": "Why is high label cardinality a problem?", "relevant": ["practices/instrumentation", "practices/the_zen"], "category": "exact", "reviewed": false}
+{"id": "p10", "question": "How do I monitor Docker containers with cAdvisor?", "relevant": ["guides/cadvisor"], "category": "exact", "reviewed": false}
+{"id": "p11", "question": "How do I visualise Prometheus data in Grafana?", "relevant": ["visualization/grafana", "tutorials/visualizing_metrics_using_grafana"], "category": "exact", "reviewed": false}
+{"id": "p12", "question": "What is the difference between a counter and a gauge?", "relevant": ["concepts/metric_types", "tutorials/understanding_metric_types"], "category": "exact", "reviewed": false}
+{"id": "p13", "question": "which signals should wake someone up at night for a user facing service", "relevant": ["practices/alerting"], "category": "paraphrase", "reviewed": false}
+{"id": "p14", "question": "my short lived cron jobs finish before they can be scraped, how do I get their numbers in", "relevant": ["practices/pushing"], "category": "paraphrase", "reviewed": false}
+{"id": "p15", "question": "how do I add password protection to the monitoring web endpoint", "relevant": ["guides/basic-auth"], "category": "paraphrase", "reviewed": false}
+{"id": "p16", "question": "how can I see which expensive requests the monitoring server handled", "relevant": ["guides/query-log"], "category": "paraphrase", "reviewed": false}
+{"id": "p17", "question": "what is the recommended way to collect cpu and memory numbers of a linux machine", "relevant": ["guides/node-exporter"], "category": "paraphrase", "reviewed": false}
+{"id": "p18", "question": "is it ok to put user ids into a metric label", "relevant": ["practices/instrumentation", "practices/the_zen"], "category": "paraphrase", "reviewed": false}

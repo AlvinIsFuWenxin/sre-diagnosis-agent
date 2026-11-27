@@ -1,0 +1,15 @@
+{"id": "z1", "question": "如何在运行中的容器里打开一个 shell?", "relevant": ["tasks/debug/debug-application/get-shell-running-container"], "category": "exact", "reviewed": false}
+{"id": "z2", "question": "Service 无法通过 DNS 名称访问时应该怎么排查?", "relevant": ["tasks/debug/debug-application/debug-service"], "category": "exact", "reviewed": false}
+{"id": "z3", "question": "如何查看 Init 容器失败的原因?", "relevant": ["tasks/debug/debug-application/debug-init-containers"], "category": "exact", "reviewed": false}
+{"id": "z4", "question": "怎样写终止消息,让 kubectl 显示容器失败的原因?", "relevant": ["tasks/debug/debug-application/determine-reason-pod-failure"], "category": "exact", "reviewed": false}
+{"id": "z5", "question": "kubectl 连不上集群应该怎么排查?", "relevant": ["tasks/debug/debug-cluster/troubleshoot-kubectl"], "category": "exact", "reviewed": false}
+{"id": "z6", "question": "如何用 crictl 查看节点上的容器?", "relevant": ["tasks/debug/debug-cluster/crictl"], "category": "exact", "reviewed": false}
+{"id": "z7", "question": "如何启用 Node Problem Detector?", "relevant": ["tasks/debug/debug-cluster/monitor-node-health"], "category": "exact", "reviewed": false}
+{"id": "z8", "question": "如何使用 kubectl debug node 调试节点?", "relevant": ["tasks/debug/debug-cluster/kubectl-node-debug"], "category": "exact", "reviewed": false}
+{"id": "z9", "question": "怎样给没有 shell 的 Pod 附加一个临时调试容器?", "relevant": ["tasks/debug/debug-application/debug-running-pod"], "category": "exact", "reviewed": false}
+{"id": "z10", "question": "Pod 一直处于 Pending 状态应该怎么办?", "relevant": ["tasks/debug/debug-application/debug-running-pod", "tasks/debug/debug-application/debug-pods"], "category": "exact", "reviewed": false}
+{"id": "z11", "question": "如何查看 Pod 的 CPU 和内存使用指标?", "relevant": ["tasks/debug/debug-cluster/resource-metrics-pipeline", "tasks/debug/debug-cluster/resource-usage-monitoring"], "category": "exact", "reviewed": false}
+{"id": "z12", "question": "如何审计对 API 服务器的请求?", "relevant": ["tasks/debug/debug-cluster/audit"], "category": "exact", "reviewed": false}
+{"id": "z13", "question": "一台工作节点失联了,应该检查控制面和节点上的哪些地方", "relevant": ["tasks/debug/debug-cluster/_index"], "category": "paraphrase", "reviewed": false}
+{"id": "z14", "question": "访问服务的虚拟 IP 超时,但是 Pod 都很健康", "relevant": ["tasks/debug/debug-application/debug-service"], "category": "paraphrase", "reviewed": false}
+{"id": "z15", "question": "在 Windows 节点上网络不通怎么排查", "relevant": ["tasks/debug/debug-cluster/windows"], "category": "paraphrase", "reviewed": false}
