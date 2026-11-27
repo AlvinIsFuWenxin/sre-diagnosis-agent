@@ -8,3 +8,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://127.0.0.1:6379/0"
     cache_ttl_seconds: int = 60
     idempotency_ttl_seconds: int = 86400
+    # Changing the model means re-embedding and resizing the pgvector column.
+    ollama_url: str = "http://127.0.0.1:11434"
+    embedding_model: str = "nomic-embed-text"
+    embedding_dim: int = 768
