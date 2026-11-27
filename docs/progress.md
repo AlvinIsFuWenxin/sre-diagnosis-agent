@@ -25,18 +25,18 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 125 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 122 passed, 3 skipped (Ollama); plain `uv run pytest`: 116 passed, 9 skipped; `ruff check` clean |
+| Tests and lint | done | 134 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 131 passed, 3 skipped (Ollama); plain `uv run pytest`: 125 passed, 9 skipped; `ruff check` clean |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry | built (fake) | `tests/test_llm.py`, `tests/test_structured.py`. No Anthropic adapter yet |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
 | `agent/`: `AgentRunner` interface and the hand-written `LoopAgent`: step and token budget, over-budget runs end with the evidence so far, identical calls run once, refusal and truncation are not reported as answers | built (fake) | `tests/test_agent.py` |
 | `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. No real corpus; no ingestion script |
-| `retrieval/ingest`: `load_documents` (md and txt files, source and title metadata) and batched `ingest` into any store | built | `tests/test_ingest.py` on temp files; no corpus chosen, no CLI script |
+| `retrieval/ingest`: `load_documents` (md and txt files, source and title metadata) and batched `ingest` into any store; command line `uv run python -m sre_agent.ingest_cli <dir>` | done | `tests/test_ingest.py`, `tests/test_ingest_cli.py`; the CLI was also run for real (2 small documents into pgvector via Ollama, 768-dim vectors stored, table dropped afterwards). No corpus chosen |
 | `agent/memory`: `ConversationMemory` (older turns folded into an LLM-written summary, recent turns verbatim) | built (fake) | `tests/test_memory.py`. No preference extraction, clarifying questions or refusal behaviour (those need a real model); not wired into the API |
 | `POST /v1/ask` | built (fake) | `tests/test_ask.py`: returns answer, status, steps, evidence tool names, token usage; 503 when no agent is injected (the default, since no real LLM adapter exists); question length limited to 2000 characters |
 | `retrieval/` real backends: `PgVectorStore` (pgvector, cosine, HNSW, JSON-containment filters) and `OllamaEmbedder` (local, loopback only, `nomic-embed-text`) | done | `tests/test_pgvector.py` (5 tests on the running Postgres, including identical ranking to the in-memory store), `tests/test_ollama.py` (6 unit, 1 live). Model name and dimension are in `Settings` |
 | Real-backend retrieval slice (Ollama + pgvector + BM25) | done, toy corpus | `tests/test_rag_real.py`: on 4 documents, the query "pod ran out of RAM and was terminated" (no shared word with any document) finds the OOMKilled chunk by vector and hybrid search while keyword search returns nothing. A demonstration, not an evaluation |
-| `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader | built (fake) | `tests/test_eval.py`. Runs on a 3-document toy corpus; **no retrieval comparison has been measured** |
-| `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
+| `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader; agent harness (`evaluate_agent`: status rate, exact tool-selection accuracy, failing case ids, total tokens; JSONL case loader) | built (fake) | `tests/test_eval.py`, `tests/test_agent_eval.py`. Toy data only; **no retrieval or agent comparison has been measured**; no LLM-as-judge, Ragas or DeepEval yet (dependencies not approved) |
+| `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
 | CI | done | GitHub Actions succeeded on every pushed commit up to `056ebf1` (checked 2026-11-27; the last three are docs-only). The code added since (`8bce2e9` and later) is **not pushed, so not yet run in CI** |
@@ -57,7 +57,7 @@ Needs a human (blocks real results):
 
 Can be done without a human (next candidates):
 
-- Almost nothing substantial is left that does not depend on the human steps above. Small candidates: wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis; an ingestion command-line script once a corpus exists.
+- Nothing substantial is left that does not depend on the human steps above. One small candidate: wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
 Once a key exists: `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`), one opt-in live test, then record tokens per request here as the cost baseline from [resources.md](resources.md). The week 2 acceptance (a script that calls 2 tools and retries on schema-invalid output) is covered by tests against `FakeLLM` only until then.
 
@@ -74,7 +74,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 ## Known issues
 
 - `ruff format --check` flags the week 1 files `src/sre_agent/repository.py` and `tests/test_integration.py`; CI only runs `ruff check`, so left as is.
-- `GuardedAgent` only checks the question on the way in and citations on the way out; there is no check on tool results (indirect prompt injection through retrieved text is untested).
+- Indirect prompt injection: `ScreenedTools` applies the same regex heuristics to tool output, so it shares their blind spots (obfuscated or translated text passes); it is not wired into any default setup because no agent is wired by default.
 - Injection and PII checks are regex heuristics; the four known evasions in `tests/data/injection_cases.jsonl` are asserted as misses so a future improvement shows up as a deliberate test change.
 - `HashEmbedder` is lexical, so vector search and BM25 are correlated in tests; the hybrid-vs-keyword question can only be answered with a real embedding model and a real corpus.
 - `fastapi.testclient` prints a deprecation warning about `httpx` vs `httpx2`; harmless for now, revisit when upgrading dependencies.
@@ -90,6 +90,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 | 2026-11-27 | Wrote the target architecture ([architecture.md](architecture.md)). Built, test-first and on fakes, the parts that need no key, corpus or new dependency: `llm/`, `tools/`, `agent/`, `retrieval/`, `eval/`, `guardrails/`, `observability/` and an end-to-end test through all layers; 100 tests pass locally with the integration flag. Removed the first tool loop once `LoopAgent` covered it. Real API calls, real retrieval numbers and MCP/LangGraph/Langfuse remain blocked on human steps (see Next steps). |
 | 2026-11-27 | Added `PgVectorStore` and `OllamaEmbedder` and verified both against the running Postgres and Ollama, plus a real-backend retrieval test on 4 toy documents; 115 tests pass with all flags. Checked CI: green on every pushed commit up to `056ebf1`; later code is unpushed. |
 | 2026-11-27 | Added document ingestion, conversation memory and `POST /v1/ask` (all against fakes); 125 tests pass with all flags. The remaining work is blocked on the human steps listed under Next steps. |
+| 2026-11-27 | Added tool-output screening, an agent-level eval harness and the ingestion command; ran the command against real Ollama and Postgres. 134 tests pass with all flags. |
 
 ## How to update
 
