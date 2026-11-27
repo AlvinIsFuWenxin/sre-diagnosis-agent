@@ -25,7 +25,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 157 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 152 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 146 passed, 11 skipped; `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
+| Tests and lint | done | 163 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 158 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 151 passed, 12 skipped; `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
 | `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
@@ -42,7 +42,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
 | Architecture docs | done | `docs/architecture.md` (layers, component relationships, request path) and `docs/assets/architecture.html`, brought up to date on 2026-11-27 |
 | CI | done | GitHub Actions run 45962281062 on `c278d54` succeeded (2026-11-27): `ruff check` clean, 144 passed, 5 skipped (the Ollama tests, which CI cannot run). Every pushed commit so far was green |
-| Real corpus | done, labels unreviewed | Kubernetes debug and pods docs: 44 pages, 727 chunks, ingested into pgvector with local embeddings; manifest in [corpus.md](corpus.md); fetch script `scripts/fetch_k8s_corpus.sh` (pinned commit, CC BY 4.0). Hugo loader `load_hugo_documents` strips front matter and shortcodes and keeps a citable URL per page (`tests/test_hugo.py`). Retrieval comparison script `eval_cli`; draft golden set of 24 questions awaits a human review |
+| Real corpus | done, labels unreviewed | Three corpora ingested into pgvector with local embeddings: Kubernetes debug and pods docs in English (44 pages, 727 chunks, CC BY 4.0), the Chinese debug docs (22 pages, 167 chunks), and the Prometheus docs (52 pages, 702 chunks, Apache-2.0, no PromQL or configuration reference because those pages are placeholders). Manifest in [corpus.md](corpus.md); pinned fetch scripts in `scripts/`. Hugo loader `load_hugo_documents` strips front matter and shortcodes and keeps a citable URL per page (`tests/test_hugo.py`). Retrieval comparison script `eval_cli` (metadata filters, several golden files, keyword index built from the stored chunks); three draft golden sets (24, 18 and 15 questions) await a human review. Keyword tokenizer handles Chinese with character bigrams (`tests/test_retrieval.py`) |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
@@ -66,6 +66,26 @@ Corpus: 44 pages, 727 chunks (manifest in [corpus.md](corpus.md)); ingest took 1
 At k=1 by question type: exact wording (16 questions) vector 15, keyword 12, hybrid 15; paraphrase (8 questions) vector 5, keyword 4, hybrid 4.
 
 How to read it: one question is 4.2 points, the labels are unreviewed, and the modes differ by one to four questions, so **there is no clear winner**. What the data does show: keyword search is weakest on paraphrases and at the top of the list but has the best recall at depth (23 of 24 by k=5); hybrid did not beat vector at k=1. Misses cluster around three things: near-duplicate pages (`pod-condition` ranked above `pod-lifecycle` for "Pod phases"), negation (the question about "non-secret settings" returned the Secret page, for vector and hybrid), and short index pages. Some misses may be label ambiguity rather than retrieval errors, which is what the review should settle.
+
+### Second domain, mixed search and Chinese (draft golden sets, same setup)
+
+Prometheus docs added to the same table as the English Kubernetes pages: 96 documents, 1429 chunks in total (corpus.md). Hit counts, out of the number of questions; all labels unreviewed.
+
+| Setup | Questions | Mode | hit@1 | hit@3 | hit@5 |
+|---|---|---|---|---|---|
+| Prometheus only (`--filter domain=prometheus`) | 18 | vector / keyword / hybrid | 12 / 9 / 11 | 15 / 14 / 13 | 16 / 15 / 14 |
+| Kubernetes only (`--filter domain=kubernetes`) | 24 | vector / keyword / hybrid | 20 / 15 / 19 | 21 / 19 / 21 | 21 / 21 / 22 |
+| Both domains, no filter | 42 | vector / keyword / hybrid | 31 / 24 / 30 | 35 / 31 / 34 | 36 / 35 / 35 |
+| Chinese Kubernetes debug docs | 15 | vector / keyword / hybrid | 11 / 10 / 12 | 11 / 14 / 13 | 12 / 15 / 13 |
+
+What it shows, with the same caveat that a few questions separate the modes:
+
+- **Searching both domains at once cost almost nothing**: adding the second domain lowered vector hit@1 from 32 (20 + 12 from the per-domain runs) to 31 of 42, and left keyword and hybrid unchanged. In this setup a domain filter gave no measurable gain. The keyword index is shared, so its statistics are not filtered by domain, which also moves the filtered keyword numbers slightly (15 of 24 at k=1 in the shared table against 16 of 24 in the standalone Kubernetes table).
+- **Hybrid did not beat vector search at the top** on either English domain (Prometheus 11 against 12, Kubernetes 19 against 20 at k=1); the keyword side drags in generic pages for questions with common words ("How do I monitor a host with the Node Exporter?" returned the FAQ and the first-steps page).
+- **Chinese works through the keyword path**: character-bigram tokenization lets keyword search find 14 of 15 by k=3 and 15 of 15 by k=5, better than vector search (11 and 12), and hybrid was best at k=1 (12 of 15). Before the tokenizer change a Chinese-only query produced no keyword tokens at all (covered by a test). The embedding model is English-oriented, which probably explains the weaker vector side.
+- Many misses are label ambiguity: asking about counters and gauges returned a client-library page that does discuss them, and a question about cron jobs returned a short pushing page that points to the right one. The review of the labels should settle how many are real.
+
+**Tried and reverted:** dropping common English words (how, do, I, the) from keyword queries. It did not help: keyword hit@1 fell from 24 to 21 of 42 (hit@3 rose from 31 to 33), hybrid hit@1 from 30 to 29, vector unchanged. A mixed result within noise, with the top rank slightly worse, so the change and its test were removed.
 
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
@@ -95,7 +115,7 @@ Older measurement for reference: on the 6-chunk sample, vector, keyword and hybr
 
 Needs a human:
 
-1. Review `examples/golden_k8s_retrieval.draft.jsonl` (24 questions, `reviewed: false`): check each label, rewrite or drop doubtful questions, add questions the docs cannot answer. Until then no retrieval number is a result.
+1. Review the three draft golden sets in `examples/` (`golden_k8s_retrieval`, `golden_prometheus_retrieval`, `golden_k8s_zh_retrieval`; 57 questions, all `reviewed: false`): check each label, rewrite or drop doubtful questions, add questions the docs cannot answer. Until then no retrieval number is a result.
 2. Decide how the stack should run: the project's own Postgres and Redis containers were stopped and another project's database now owns port 5432 (see Known issues). Either keep the alternate containers on 55432 and 56379, or move the compose file to different ports.
 3. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
 4. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
@@ -104,8 +124,6 @@ Needs a human:
 Can be done without a human (next candidates):
 
 - A relevance threshold or no-evidence policy: search always returns the top results even when they are off topic, and an answer that used no tool at all passes the guard. Needs a decision on what the agent should do (refuse, say it cannot answer, or answer from memory with a label) and the score distribution of answerable versus unanswerable questions; the agent should not be tuned further on the 8-question sample.
-- Chinese: change the keyword tokenizer so CJK text is searchable, then fetch the Chinese debug docs.
-- Prometheus docs as a second domain (comparison in [resources.md](resources.md)).
 - Wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
@@ -123,6 +141,9 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 - Which public docs to ingest (week 3): compared in [resources.md](resources.md) (checked 2026-11-27). Recommendation, awaiting approval to download: Kubernetes debug and pods docs (CC BY 4.0, 44 files) pinned to a commit, then the Chinese debug docs and the Prometheus docs. Postmortem lists have no declared license, so only links plus own summaries.
 
 ## Known issues
+
+- The keyword index is shared across domains, so a metadata filter does not change its statistics; filtered keyword results can differ slightly from a standalone index of the same domain.
+- Prometheus page URLs in metadata are built from file paths and were not checked against the live site.
 
 - **Port 5432 belongs to another project right now.** During this work the project's `docker compose` containers were stopped and `senior-canteen-web-db` (another project) started on 5432. The default settings point at 127.0.0.1:5432, so a plain run would hit that database; it refused the connection (wrong password) and nothing was written. To keep working, two containers of this project were started: `sre-agent-pg-alt` (127.0.0.1:55432, volume `sre_agent_pg_alt`, holds the table `chunks_k8s_debug`) and `sre-agent-redis-alt` (127.0.0.1:56379). Use `SRE_AGENT_DATABASE_URL=postgresql://sre_agent:sre_agent@127.0.0.1:55432/sre_agent` and `SRE_AGENT_REDIS_URL=redis://127.0.0.1:56379/0` with the integration tests and scripts.
 - Retrieval chunking parameters must be identical in `ingest_cli` and `eval_cli` (both use the defaults), because the keyword index is rebuilt from the files.

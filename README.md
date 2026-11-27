@@ -2,7 +2,7 @@
 
 An open-source learning project: a conversational **SRE diagnosis agent** (runbook lookup and read-only incident triage) built on public data (Kubernetes docs, public postmortems). The goal is to practice and document the full production stack of an AI agent: RAG, tool calling, orchestration, evaluation, guardrails and observability.
 
-> Status: **early, runs end to end on local components**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys); an agent with tool calling, step and token budgets, conversation memory and a `POST /v1/ask` endpoint; hybrid retrieval (BM25 + vectors + RRF) on pgvector with local Ollama embeddings; retrieval and agent evaluation harnesses; regex guardrails; an in-memory tracer. The agent has been run against a local Ollama chat model (no paid API) and measured on a tiny, author-written sample (see [docs/progress.md](docs/progress.md)), so there are no benchmark claims. A first real corpus (44 Kubernetes doc pages, CC BY 4.0) is ingested; its golden set is a draft awaiting human review. Not done: LangGraph, MCP, Langfuse, a hosted-model adapter. `/v1/ask` returns 503 until an agent is wired in.
+> Status: **early, runs end to end on local components**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys); an agent with tool calling, step and token budgets, conversation memory and a `POST /v1/ask` endpoint; hybrid retrieval (BM25 + vectors + RRF) on pgvector with local Ollama embeddings; retrieval and agent evaluation harnesses; regex guardrails; an in-memory tracer. The agent has been run against a local Ollama chat model (no paid API) and measured on a tiny, author-written sample (see [docs/progress.md](docs/progress.md)), so there are no benchmark claims. Three real corpora are ingested (Kubernetes debug docs in English and Chinese, CC BY 4.0, and the Prometheus docs, Apache-2.0); their golden sets are drafts awaiting human review, so there are no benchmark claims. Not done: LangGraph, MCP, Langfuse, a hosted-model adapter. `/v1/ask` returns 503 until an agent is wired in.
 
 ## Scope (target)
 
@@ -34,7 +34,8 @@ SRE_AGENT_INTEGRATION=1 uv run pytest   # also runs tests against real Postgres/
 SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1 uv run pytest   # plus live tests on a local Ollama model
 uv run python -m sre_agent.local_eval   # measure retrieval and the agent on examples/ (needs Ollama and Postgres)
 uv run python -m sre_agent.ingest_cli <dir>   # embed .md/.txt files into pgvector
-./scripts/fetch_k8s_corpus.sh                 # fetch the pinned Kubernetes docs subset (see docs/corpus.md for ingest and eval)
+./scripts/fetch_k8s_corpus.sh                 # fetch the pinned Kubernetes docs subset (also ./scripts/fetch_prometheus_corpus.sh)
+uv run python -m sre_agent.eval_cli --table T --golden examples/<file>.jsonl   # compare retrieval modes on an ingested table (docs/corpus.md has the full recipe)
 uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 ```
 
