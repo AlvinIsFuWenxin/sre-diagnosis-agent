@@ -4,7 +4,7 @@ An open-source learning project: a conversational **SRE diagnosis agent** (runbo
 
 > Status: **early, runs end to end on local components**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys); an agent with tool calling, step and token budgets, conversation memory and a `POST /v1/ask` endpoint; hybrid retrieval (BM25 + vectors + RRF) on pgvector with local Ollama embeddings; retrieval and agent evaluation harnesses; regex guardrails; an in-memory tracer. The agent has been run against a local Ollama chat model (no paid API) and measured on a tiny, author-written sample (see [docs/progress.md](docs/progress.md)), so there are no benchmark claims. Not done: a real corpus, LangGraph, MCP, Langfuse, a hosted-model adapter. `/v1/ask` returns 503 until an agent is wired in.
 
-## Scope
+## Scope (target)
 
 - Hybrid retrieval (keyword + vector + RRF, optional rerank) over public runbooks and postmortems, answers with citations.
 - Agent loop with tool calling, step/token budgets and error recovery; later re-implemented with LangGraph for comparison.
@@ -20,9 +20,9 @@ An open-source learning project: a conversational **SRE diagnosis agent** (runbo
 - Tools are read-only and run against a local `kind` cluster; nothing connects to production systems.
 - No secrets in the repo (`.env` is ignored).
 
-## Planned stack
+## Stack
 
-Python 3.12, FastAPI, Postgres + pgvector, Redis, Claude API, LangGraph, Langfuse, Ragas/DeepEval, MCP.
+In use: Python 3.12, FastAPI, Postgres + pgvector, Redis, Ollama (local chat and embedding models). Planned: LangGraph, Langfuse, Ragas/DeepEval, MCP. A hosted Claude model is optional, for comparison only.
 
 ## Quick start
 
@@ -31,13 +31,17 @@ uv sync
 docker compose up -d                    # Postgres (pgvector) + Redis, loopback only
 uv run pytest                           # unit tests with in-memory fakes
 SRE_AGENT_INTEGRATION=1 uv run pytest   # also runs tests against real Postgres/Redis
+SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1 uv run pytest   # plus live tests on a local Ollama model
+uv run python -m sre_agent.local_eval   # measure retrieval and the agent on examples/ (needs Ollama and Postgres)
+uv run python -m sre_agent.ingest_cli <dir>   # embed .md/.txt files into pgvector
 uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 ```
 
 ## Docs
 
 - [docs/tech-stack.md](docs/tech-stack.md): the common skill stack for AI agent engineer roles, and how this project covers it.
-- [docs/architecture.md](docs/architecture.md): target architecture and request path (only the API, Redis and Postgres exist so far).
+- [docs/architecture.md](docs/architecture.md): layers, component relationships and the request path, with what is built versus planned.
+- [docs/progress.md](docs/progress.md): current status with evidence, local measurements, next steps.
 - [docs/study-plan.md](docs/study-plan.md): the 12-week plan with acceptance criteria.
 - [docs/resources.md](docs/resources.md): accounts, local environment, data sources and budget checklist.
 

@@ -38,6 +38,8 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
 .done { fill: var(--done-bg); stroke: var(--done); stroke-width: 2; }
 .plan { stroke-dasharray: 6 4; }
 .built { fill: var(--built-bg); stroke: var(--built); stroke-width: 2; }
+.builtwrap { fill: none; stroke: var(--built); stroke-width: 2; }
+.gatewrap { fill: none; stroke: var(--gate); stroke-width: 2; }
 .gate { fill: var(--gate-bg); stroke: var(--gate); stroke-width: 2; }
 .band { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 3 4; }
 .t { fill: var(--ink); font: 600 13px var(--font-body); }
@@ -58,13 +60,13 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
 <main>
 <header>
   <h1>SRE Agent 架构图</h1>
-  <p class="lead">把第 1 周的扁平 incident API 重新理成可演进的分层结构。这是提议,尚未写进仓库的 README 和 progress。</p>
+  <p class="lead">SRE diagnosis agent 的架构:分层视图、组件关系、一次请求的路径。状态以 2026-11-27 的代码为准,权威进度表在 docs/progress.md。</p>
 </header>
 
 <figure>
-  <h2>目标架构:谁调用谁</h2>
+  <h2>分层视图:谁调用谁,以及各层现在的状态</h2>
   <div class="scroll">
-  <svg viewBox="0 0 960 650" role="img" aria-label="分层架构:请求经 api、guardrails、agent,agent 调用 llm、retrieval、tools;tools 与 MCP server 共用注册表;存储为 Redis 与 Postgres,observability 横切所有层。已完成的只有 api、Postgres、Redis。">
+  <svg viewBox="0 0 960 650" role="img" aria-label="分层架构:请求经 api、guardrails、agent,agent 调用 llm、retrieval、tools;tools 与 MCP server 共用注册表;存储为 Redis 与 Postgres,observability 横切所有层。api、Redis、Postgres、llm(本地 Ollama)、retrieval(pgvector 加 Ollama embedding)已对真实后端验证。">
     <defs>
       <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="currentColor"/></marker>
       <marker id="ahm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8z" style="fill:var(--muted)"/></marker>
@@ -85,12 +87,12 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
     <text class="t" x="370" y="288" text-anchor="middle">agent (W7 LangGraph 未做)</text>
     <text class="s" x="370" y="306" text-anchor="middle">AgentRunner 接口: 手写循环 / LangGraph 可互换 · 步数与 token 预算</text>
 
-    <rect class="built" x="60" y="380" width="180" height="56" rx="4"/>
+    <rect class="done" x="60" y="380" width="180" height="56" rx="4"/>
     <text class="t" x="150" y="404" text-anchor="middle">llm (本地 Ollama 已通)</text>
     <text class="s" x="150" y="422" text-anchor="middle">薄封装 · 用量日志</text>
 
-    <rect class="built" x="270" y="380" width="200" height="56" rx="4"/>
-    <text class="t" x="370" y="404" text-anchor="middle">retrieval (内存版)</text>
+    <rect class="done" x="270" y="380" width="200" height="56" rx="4"/>
+    <text class="t" x="370" y="404" text-anchor="middle">retrieval (pgvector)</text>
     <text class="s" x="370" y="422" text-anchor="middle">切块 · 混合检索 · RRF</text>
 
     <rect class="built" x="500" y="380" width="180" height="56" rx="4"/>
@@ -102,12 +104,12 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
     <text class="s" x="830" y="422" text-anchor="middle">暴露 search_docs</text>
 
     <rect class="built" x="740" y="264" width="180" height="60" rx="4"/>
-    <text class="t" x="830" y="288" text-anchor="middle">eval (玩具语料)</text>
+    <text class="t" x="830" y="288" text-anchor="middle">eval (小样本已测)</text>
     <text class="s" x="830" y="306" text-anchor="middle">离线 · 黄金集回放</text>
 
     <rect class="done" x="60" y="500" width="180" height="56" rx="4"/>
     <text class="t" x="150" y="524" text-anchor="middle">Redis</text>
-    <text class="s" x="150" y="542" text-anchor="middle">幂等键 · 限流 · 缓存</text>
+    <text class="s" x="150" y="542" text-anchor="middle">幂等键 · 缓存 · 限流(W10)</text>
 
     <rect class="done" x="270" y="500" width="200" height="56" rx="4"/>
     <text class="t" x="370" y="524" text-anchor="middle">Postgres + pgvector</text>
@@ -139,17 +141,149 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
     <line class="ln" x1="150" y1="324" x2="150" y2="380" marker-end="url(#ah)"/><text class="l" x="160" y="356">messages</text>
     <line class="ln" x1="370" y1="324" x2="370" y2="380" marker-end="url(#ah)"/><text class="l" x="380" y="356">检索</text>
     <line class="ln" x1="590" y1="324" x2="590" y2="380" marker-end="url(#ah)"/><text class="l" x="600" y="356">tool call</text>
-    <line class="ln" x1="740" y1="408" x2="680" y2="408" marker-end="url(#ah)"/><text class="l" x="710" y="400" text-anchor="middle">共用</text>
-    <line class="ln" x1="830" y1="500" x2="830" y2="436" marker-end="url(#ah)"/><text class="l" x="840" y="472">MCP</text>
-    <line class="ln" x1="590" y1="436" x2="590" y2="500" marker-end="url(#ah)"/><text class="l" x="600" y="472">kubectl 只读</text>
+    <line class="ln" x1="740" y1="408" x2="680" y2="408" marker-end="url(#ah)"/><text class="l" x="710" y="400" text-anchor="middle">共用(计划)</text>
+    <line class="ln" x1="830" y1="500" x2="830" y2="436" marker-end="url(#ah)"/><text class="l" x="840" y="472">MCP(计划)</text>
+    <line class="ln" x1="590" y1="436" x2="590" y2="500" marker-end="url(#ah)"/><text class="l" x="600" y="472">kubectl 只读(计划)</text>
     <line class="ln" x1="370" y1="436" x2="370" y2="500" marker-end="url(#ah)"/><text class="l" x="380" y="472">pgvector</text>
-    <line class="ln" x1="150" y1="436" x2="150" y2="500" marker-end="url(#ah)"/><text class="l" x="160" y="472">响应缓存</text>
+    <line class="ln" x1="150" y1="436" x2="150" y2="500" marker-end="url(#ah)"/><text class="l" x="160" y="472">响应缓存(计划)</text>
     <polyline class="ln" points="60,122 36,122 36,528 60,528" marker-end="url(#ah)"/>
-    <text class="l" x="24" y="330" text-anchor="middle" transform="rotate(-90 24 330)">幂等键 · 限流</text>
+    <text class="l" x="24" y="330" text-anchor="middle" transform="rotate(-90 24 330)">幂等键(已有)· 限流(计划)</text>
     <line class="ld" x1="740" y1="294" x2="680" y2="294" marker-end="url(#ahm)"/><text class="l" x="710" y="286" text-anchor="middle">同接口</text>
   </svg>
   </div>
-  <figcaption>依赖只向下:api 只认 guardrails,agent 只认 llm / retrieval / tools 三个接口。tools 注册表只有一份,MCP server 是它的另一个出口。eval 通过 AgentRunner 同一个接口回放黄金集,不进请求路径。绿色是真实后端(api、Redis、Postgres);蓝色已实现并通过测试,但跑在 fake 或内存后端上;虚线未开始。</figcaption>
+  <figcaption>依赖只向下:api 只认 guardrails,agent 只认 llm / retrieval / tools 三个接口。tools 注册表只有一份,MCP server 是它的另一个出口。eval 通过 AgentRunner 同一个接口回放黄金集,不进请求路径。绿色已对真实后端验证(api、Redis、Postgres、llm、retrieval);蓝色已实现并通过测试,但只跑在 fake、mock 或小样本上;虚线未开始。</figcaption>
+</figure>
+
+<figure>
+  <h2>组件关系:谁实现谁、谁包着谁、谁调用谁</h2>
+  <div class="scroll">
+  <svg viewBox="0 0 1000 780" role="img" aria-label="组件关系图:GuardedAgent 包着 LoopAgent,二者都实现 AgentRunner。LoopAgent 调用 LLMClient 装饰器栈(TracedLLM 包 LoggedLLM 包 OllamaLLM 或 FakeLLM)和 ToolSource 装饰器栈(ScreenedTools 包 GuardedRegistry 包 TracedTools 包 ToolRegistry)。search_docs 工具包装 HybridRetriever,后者使用 Embedder、vector store 和 BM25Index。OllamaLLM 与 OllamaEmbedder 访问本机 Ollama,PgVectorStore 访问 Postgres。LangGraph、AnthropicLLM、MCP server、Langfuse、kind 工具尚未开始。">
+    <defs>
+      <marker id="ch" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="currentColor"/></marker>
+      <marker id="cm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8z" style="fill:var(--muted)"/></marker>
+    </defs>
+
+    <!-- legend -->
+    <rect class="box" x="780" y="16" width="200" height="64" rx="4"/>
+    <rect class="done" x="790" y="24" width="16" height="10" rx="2"/><text class="s" x="812" y="33">已对真实后端验证</text>
+    <rect class="built" x="790" y="38" width="16" height="10" rx="2"/><text class="s" x="812" y="47">已实现:fake / mock</text>
+    <rect class="box plan" x="790" y="52" width="16" height="10" rx="2"/><text class="s" x="812" y="61">未开始</text>
+    <rect class="gate" x="790" y="66" width="16" height="10" rx="2"/><text class="s" x="812" y="75">守卫层(校验 / 审批)</text>
+
+    <!-- row A: entry points -->
+    <rect class="done" x="20" y="16" width="250" height="64" rx="4"/>
+    <text class="t" x="145" y="42" text-anchor="middle">api · main.create_app</text>
+    <text class="s" x="145" y="60" text-anchor="middle">/v1/ask · /v1/incidents · Redis · Postgres</text>
+    <rect class="built" x="290" y="16" width="250" height="64" rx="4"/>
+    <text class="t" x="415" y="42" text-anchor="middle">eval</text>
+    <text class="s" x="415" y="60" text-anchor="middle">evaluate_agent · evaluate_retrieval</text>
+    <rect class="done" x="560" y="16" width="200" height="64" rx="4"/>
+    <text class="t" x="660" y="42" text-anchor="middle">scripts</text>
+    <text class="s" x="660" y="60" text-anchor="middle">local_eval · ingest_cli</text>
+
+    <!-- row B: agent -->
+    <rect class="gatewrap" x="20" y="120" width="400" height="180" rx="4"/>
+    <text class="t" x="34" y="140">GuardedAgent · implements AgentRunner</text>
+    <text class="s" x="34" y="156">拒绝注入 · 脱敏 PII · 引用校验</text>
+    <rect class="built" x="40" y="168" width="360" height="116" rx="4"/>
+    <text class="t" x="220" y="194" text-anchor="middle">LoopAgent · implements AgentRunner</text>
+    <text class="s" x="220" y="214" text-anchor="middle">步数与 token 预算 · 记录证据</text>
+    <text class="s" x="220" y="232" text-anchor="middle">相同工具调用只执行一次</text>
+    <text class="s" x="220" y="250" text-anchor="middle">拒答和截断不当作答案</text>
+
+    <rect class="built" x="450" y="120" width="200" height="64" rx="4"/>
+    <text class="t" x="550" y="146" text-anchor="middle">ConversationMemory</text>
+    <text class="s" x="550" y="164" text-anchor="middle">uses LLMClient · 未接入 API</text>
+    <rect class="box plan" x="450" y="216" width="200" height="64" rx="4"/>
+    <text class="t" x="550" y="242" text-anchor="middle">LangGraph agent (W7)</text>
+    <text class="s" x="550" y="260" text-anchor="middle">implements AgentRunner</text>
+    <rect class="built" x="690" y="120" width="290" height="64" rx="4"/>
+    <text class="t" x="835" y="146" text-anchor="middle">InMemoryTracer</text>
+    <text class="s" x="835" y="164" text-anchor="middle">被 Traced* 装饰器使用 · 没有导出</text>
+    <rect class="box plan" x="690" y="216" width="290" height="64" rx="4"/>
+    <text class="t" x="835" y="242" text-anchor="middle">Langfuse 导出 (W10)</text>
+    <text class="s" x="835" y="260" text-anchor="middle">tracer 的出口</text>
+
+    <!-- row C: LLM stack -->
+    <rect class="builtwrap" x="20" y="340" width="300" height="230" rx="4"/>
+    <text class="t" x="34" y="360">TracedLLM · wraps LLMClient</text>
+    <rect class="builtwrap" x="32" y="376" width="276" height="184" rx="4"/>
+    <text class="t" x="46" y="396">LoggedLLM · wraps LLMClient</text>
+    <rect class="done" x="46" y="414" width="126" height="70" rx="4"/>
+    <text class="t" x="109" y="444" text-anchor="middle">OllamaLLM</text>
+    <text class="s" x="109" y="462" text-anchor="middle">implements LLMClient</text>
+    <rect class="built" x="182" y="414" width="114" height="70" rx="4"/>
+    <text class="t" x="239" y="444" text-anchor="middle">FakeLLM</text>
+    <text class="s" x="239" y="462" text-anchor="middle">测试用</text>
+    <rect class="box plan" x="46" y="496" width="250" height="50" rx="4"/>
+    <text class="t" x="171" y="526" text-anchor="middle">AnthropicLLM (可选)</text>
+
+    <!-- row C: tool stack -->
+    <rect class="gatewrap" x="340" y="340" width="330" height="230" rx="4"/>
+    <text class="t" x="354" y="360">ScreenedTools · wraps ToolSource</text>
+    <rect class="gatewrap" x="352" y="376" width="306" height="184" rx="4"/>
+    <text class="t" x="366" y="396">GuardedRegistry · 写工具需审批</text>
+    <rect class="builtwrap" x="364" y="412" width="282" height="140" rx="4"/>
+    <text class="t" x="378" y="432">TracedTools · wraps ToolSource</text>
+    <rect class="box" x="376" y="444" width="258" height="100" rx="4"/>
+    <text class="t" x="390" y="462">ToolRegistry · pydantic 校验</text>
+    <rect class="built" x="388" y="472" width="120" height="60" rx="4"/>
+    <text class="t" x="448" y="497" text-anchor="middle">query_metrics</text>
+    <text class="s" x="448" y="515" text-anchor="middle">lookup_docs · mock</text>
+    <rect class="done" x="516" y="472" width="106" height="60" rx="4"/>
+    <text class="t" x="569" y="497" text-anchor="middle">search_docs</text>
+    <text class="s" x="569" y="515" text-anchor="middle">包装 retriever</text>
+
+    <!-- row C: retrieval stack -->
+    <rect class="builtwrap" x="690" y="340" width="290" height="230" rx="4"/>
+    <text class="t" x="704" y="360">TracedRetriever · wraps retriever</text>
+    <rect class="done" x="702" y="376" width="266" height="184" rx="4"/>
+    <text class="t" x="835" y="408" text-anchor="middle">HybridRetriever</text>
+    <text class="s" x="835" y="430" text-anchor="middle">向量 + 关键词 + RRF</text>
+    <text class="s" x="835" y="450" text-anchor="middle">uses Embedder · vector store</text>
+    <text class="s" x="835" y="468" text-anchor="middle">BM25Index · Reranker(接口,无实现)</text>
+
+    <!-- row D -->
+    <rect class="box plan" x="280" y="612" width="115" height="64" rx="4"/>
+    <text class="t" x="337" y="638" text-anchor="middle">mcp (W11)</text>
+    <text class="s" x="337" y="656" text-anchor="middle">暴露 ToolRegistry</text>
+    <rect class="box plan" x="400" y="612" width="115" height="64" rx="4"/>
+    <text class="t" x="457" y="638" text-anchor="middle">kind 工具 (W6)</text>
+    <text class="s" x="457" y="656" text-anchor="middle">只读 kubectl</text>
+    <rect class="built" x="540" y="612" width="130" height="64" rx="4"/>
+    <text class="t" x="605" y="638" text-anchor="middle">BM25Index</text>
+    <text class="s" x="605" y="656" text-anchor="middle">内存</text>
+    <rect class="done" x="690" y="612" width="140" height="64" rx="4"/>
+    <text class="t" x="760" y="638" text-anchor="middle">Embedder</text>
+    <text class="s" x="760" y="656" text-anchor="middle">Ollama · Hash(测试)</text>
+    <rect class="done" x="850" y="612" width="130" height="64" rx="4"/>
+    <text class="t" x="915" y="638" text-anchor="middle">vector store</text>
+    <text class="s" x="915" y="656" text-anchor="middle">pgvector · 内存(测试)</text>
+    <rect class="box" x="60" y="690" width="200" height="64" rx="4"/>
+    <text class="t" x="160" y="716" text-anchor="middle">Ollama 服务 (本机)</text>
+    <text class="s" x="160" y="734" text-anchor="middle">chat + embed · 仅回环</text>
+    <rect class="box" x="850" y="700" width="130" height="54" rx="4"/>
+    <text class="t" x="915" y="722" text-anchor="middle">Postgres</text>
+    <text class="s" x="915" y="740" text-anchor="middle">+ pgvector</text>
+
+    <!-- arrows -->
+    <line class="ln" x1="145" y1="80" x2="145" y2="120" marker-end="url(#ch)"/><text class="l" x="155" y="104">holds AgentRunner</text>
+    <line class="ld" x1="400" y1="80" x2="400" y2="120" marker-end="url(#cm)"/><text class="l" x="410" y="104">离线回放</text>
+    <line class="ln" x1="110" y1="300" x2="110" y2="340" marker-end="url(#ch)"/><text class="l" x="120" y="326">complete()</text>
+    <line class="ln" x1="380" y1="300" x2="380" y2="340" marker-end="url(#ch)"/><text class="l" x="390" y="326">run(name, args)</text>
+    <line class="ln" x1="622" y1="502" x2="702" y2="502" marker-end="url(#ch)"/>
+    <line class="ln" x1="760" y1="570" x2="760" y2="612" marker-end="url(#ch)"/><text class="l" x="770" y="596">embed</text>
+    <line class="ln" x1="915" y1="570" x2="915" y2="612" marker-end="url(#ch)"/><text class="l" x="925" y="596">add / search</text>
+    <polyline class="ln" points="700,570 700,590 605,590 605,612" marker-end="url(#ch)"/><text class="l" x="612" y="584">keyword</text>
+    <line class="ln" x1="915" y1="676" x2="915" y2="700" marker-end="url(#ch)"/>
+    <polyline class="ln" points="46,449 8,449 8,722 60,722" marker-end="url(#ch)"/>
+    <text class="l" x="16" y="600" transform="rotate(-90 16 600)">HTTP</text>
+    <polyline class="ln" points="760,676 760,722 260,722" marker-end="url(#ch)"/><text class="l" x="500" y="714" text-anchor="middle">HTTP</text>
+    <line class="ld" x1="350" y1="612" x2="350" y2="570" marker-end="url(#cm)"/><text class="l" x="356" y="596">共用</text>
+    <line class="ld" x1="470" y1="612" x2="470" y2="570" marker-end="url(#cm)"/><text class="l" x="476" y="596">注册</text>
+  </svg>
+  </div>
+  <figcaption>嵌套的框表示装饰器:外层包着一个同接口的内层,各层都可省略、顺序可调。箭头表示调用,虚线箭头表示计划中的关系或离线路径,框里的 implements 说明它实现哪个接口。GuardedAgent 包着 LoopAgent,LoopAgent 只依赖 LLMClient 和 ToolSource 两个接口,所以 LangGraph 或 Anthropic 实现可以直接替换。search_docs 是唯一把检索接进 agent 的地方。ConversationMemory 和 /v1/ask 的默认装配都还没接上。</figcaption>
 </figure>
 
 <figure>
@@ -189,8 +323,8 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
 <section>
   <h2 style="margin-bottom:16px">具体改了什么</h2>
   <div class="decisions">
-    <div><h3>按职责分包,每周再建</h3><p>现在 <code>src/sre_agent/</code> 是扁平文件。目标是 <code>api/ agent/ tools/ retrieval/ llm/ guardrails/ eval/</code>,但只在对应那周落地时新建,不预先放空目录。</p></div>
-    <div><h3>每个外部依赖一个接口加 fake</h3><p>LLM、kubectl、embedding 各一个 Protocol 和一个内存 fake。CI 不联网,eval 也能复用同一批 fake。</p></div>
+    <div><h3>按职责分包,每周再建</h3><p>已建成 <code>agent/ tools/ retrieval/ llm/ guardrails/ eval/ observability/</code>,都是在对应功能落地时才新建,没有预放空目录。第 1 周的 API、repository、cache 仍是 <code>src/sre_agent/</code> 下的扁平文件,没有移动。</p></div>
+    <div><h3>每个外部依赖一个接口加 fake</h3><p>LLM、tools、embedding 各一个接口和一个 fake;向量存储是约定的 add / search 接口,没有单独的 Protocol 类。CI 不联网,eval 也能复用同一批 fake。</p></div>
     <div><h3>AgentRunner 接口</h3><p>第 6 周手写循环、第 7 周 LangGraph 实现同一个接口。第 7 周的对比只换实现,测试和 eval 不动。</p></div>
     <div><h3>guardrails 包在 agent 外面</h3><p>入口和出口各一层,审批是工具调用前的一个节点。不嵌进 agent 内部,否则注入测试得跑完整循环。</p></div>
     <div><h3>工具注册表只有一份</h3><p>MCP server 复用 tools 的注册表和 pydantic 校验,不另写一套工具。</p></div>
@@ -205,6 +339,6 @@ svg { display: block; width: 100%; min-width: 820px; height: auto; color: var(--
     <li>incident notes API 是第 1 周的练手,保留作存储示范,不再加功能。</li>
     <li>手写循环跑通之前不引入 LangGraph,否则第 7 周的对比没有基线。</li>
   </ul>
-  <p class="note" style="margin-top:16px">参考了 archify 的画法:主路径优先、边界只画真实的隔离或持久化、门控画在节点和连线上、标明哪些已存在。没有安装或运行它的代码,两张图是手绘 SVG。</p>
+  <p class="note" style="margin-top:16px">参考了 archify 的画法:主路径优先、边界只画真实的隔离或持久化、门控画在节点和连线上、标明哪些已存在。没有安装或运行它的代码,三张图都是手绘 SVG。</p>
 </section>
 </main>

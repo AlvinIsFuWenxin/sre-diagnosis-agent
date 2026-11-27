@@ -9,6 +9,8 @@ About 10 to 12 hours per week. A week is done when there is something to demo an
 | 1 | FastAPI, asyncio, pydantic, pytest; Postgres and Redis (connection pool, cache, idempotency keys) | Small API with tests and CI |
 | 2 | LLM API: structured output, tool use, streaming, prompt caching, cost accounting (follow the official docs) | Script that calls 2 tools and retries on schema-invalid output |
 
+Status note (2026-11-27): the week 2 acceptance was met on a local Ollama model instead of a paid API. Streaming, prompt caching and dollar cost accounting from the week 2 work list are provider-specific and are not covered by that; token counts per request are recorded instead. Current status with evidence is in [progress.md](progress.md).
+
 ## Phase 1: RAG (weeks 3-5)
 
 | Week | Work | Acceptance |

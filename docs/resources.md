@@ -6,7 +6,7 @@ What has to exist for the project in [study-plan.md](study-plan.md) to actually 
 
 | Need | Options | Used from | Notes |
 |---|---|---|---|
-| LLM API | Anthropic API key (pay as you go) | Week 2 | Create a separate key for this project; set a monthly spend limit in the console before the first call |
+| LLM | A local Ollama chat model (in use: `qwen2.5:7b-instruct`) or an Anthropic API key (pay as you go, optional) | Week 2 | Local testing was chosen on 2026-11-27: free and the data stays on the machine. If a key is created later: separate key for this project, monthly spend limit set in the console before the first call |
 | Embeddings | A hosted embedding API (for example Voyage AI or OpenAI) or a local model (sentence-transformers / Ollama) | Week 3 | The Anthropic API does not provide embeddings. Local models cost nothing per call and keep data on the machine; hosted ones are usually better and simpler |
 | Tracing | Langfuse Cloud free tier, or self-hosted Langfuse in Docker | Week 10 | Self-hosting needs Postgres, ClickHouse and Redis, so it is heavier than the cloud tier |
 | Eval framework | Ragas / DeepEval (open source) | Week 9 | They call an LLM as judge, so they consume API budget |
@@ -16,6 +16,10 @@ What has to exist for the project in [study-plan.md](study-plan.md) to actually 
 ### Embedding decision (2026-11-27)
 
 Start with local `nomic-embed-text` via Ollama (274 MB, 768 dimensions). A smoke test on an Apple M3 Pro with 18 GB RAM embedded 5 short docs in about 0.2 s and 3 queries in about 30 ms, and ranked the right document first on 3 of 3 toy queries. That is a sanity check only, not an evaluation: the real comparison against a hosted model happens in the week 5 retrieval eval. Keep the embedding model name and dimension in config, because switching models means re-embedding everything and changing the pgvector column size.
+
+### Chat model decision (2026-11-27)
+
+Use a local model through Ollama instead of a paid API for development and testing. `qwen2.5:7b-instruct` (4.7 GB) was picked because it calls tools reliably and has no thinking mode. On the project laptop a question that needs retrieval took 10 to 19 seconds and a metrics-only question about 2 seconds. `qwen3:8b` is installed but was not compared; a 17.7 GB model is installed too and was not tried, since it is close to the machine's total memory. A small model needs explicit prompts (it only cited sources once the prompt showed the exact format), so results may not carry over to a hosted model.
 
 ## 2. Local environment
 
@@ -29,7 +33,7 @@ Start with local `nomic-embed-text` via Ollama (274 MB, 768 dimensions). A smoke
 | A laptop with enough RAM | Docker + kind + a local embedding model together | 16 GB is comfortable; 8 GB is tight. Check your own machine before starting |
 | Optional: Ollama | Local fallback model and local embeddings | Also useful to test the model-fallback path without spending budget |
 
-No GPU is needed: the project calls hosted models and runs small embedding models on CPU.
+No separate GPU is needed: the local chat and embedding models ran on the project laptop (Apple M3 Pro, 18 GB).
 
 ## 3. Data sources (public only)
 
@@ -71,7 +75,7 @@ Do not guess the monthly cost; measure it.
 
 | Phase | Needs |
 |---|---|
-| 0 (weeks 1-2) | Python, Docker, Postgres, Redis, Anthropic key with a spend limit, GitHub Actions |
+| 0 (weeks 1-2) | Python, Docker, Postgres, Redis, a local Ollama chat model (or an Anthropic key with a spend limit), GitHub Actions |
 | 1 (weeks 3-5) | Embedding provider or local model, pgvector, K8s docs and postmortem data, 40-question retrieval set |
 | 2 (weeks 6-9) | LangGraph, kind cluster with synthetic incidents, Ragas/DeepEval, judge-model budget, 80-100 question golden set |
 | 3 (weeks 10-11) | Langfuse (cloud or Docker), load-test tool (for example `k6` or `locust`), injection sample set, MCP SDK |
@@ -79,9 +83,11 @@ Do not guess the monthly cost; measure it.
 
 ## 8. Pre-start checklist
 
-- [ ] Anthropic key created, spend limit set
-- [ ] Embedding choice made (hosted or local)
-- [ ] Docker, kind, `uv` installed; machine memory checked
-- [ ] `.env.example` and secret scanning in place
+- [ ] Optional: Anthropic key created, spend limit set (not needed for local testing)
+- [x] Embedding choice made: local `nomic-embed-text`
+- [x] Chat model choice made: local `qwen2.5:7b-instruct`
+- [x] Docker, `uv` and Ollama installed; machine memory checked
+- [ ] `kind` and `kubectl` installed
+- [x] `.env.example` and secret scanning in place
 - [ ] Data licenses checked for each source you ingest
 - [ ] Time blocked for golden-set authoring
