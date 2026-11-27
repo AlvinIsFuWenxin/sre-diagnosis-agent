@@ -98,7 +98,9 @@ Command: `uv run python -m sre_agent.score_gap --table chunks_sre_docs --answera
 
 The vector score separates the two groups reasonably well, the keyword score much less. Limits: the threshold was picked on the same data it is scored on, so 88% and 83% are optimistic; 12 unanswerable questions is few; the cosine scale belongs to `nomic-embed-text` and must be recalibrated for any other embedding model. The adjacent questions are the hard ones: "upgrade a cluster with kubeadm" scored 0.75 and "Alertmanager routing" 0.72, higher than some answerable questions, because the corpus is about nearby topics. A threshold is therefore a coarse first filter, not a guarantee.
 
-The mechanism exists but is **off by default**: `HybridRetriever(..., min_vector_score=...)` returns no results when even the best vector hit is below the value (vector and hybrid search; keyword-only search is not gated).
+The gate is `HybridRetriever(..., min_vector_score=...)`: it returns no results when even the best vector hit is below the value (vector and hybrid search; keyword-only search is not gated). It is off in the library by default and on at 0.67 in the default agent.
+
+**Does rewriting the question first help?** `score_gap --rewrite` scores the LLM-rewritten keyword query (`rewrite_query`) instead of the raw question. In sample it looks much better: vector AUC 0.95 against 0.90, and a threshold of 0.68 keeps 86% of answerable questions and rejects all 12 unanswerable ones. A two-fold check does not confirm it: choosing the threshold on one half (Kubernetes questions plus 6 unanswerable) and testing on the other (Prometheus plus the other 6), and the reverse, gave for raw questions keep 78% and 79% / reject 100% and 67% (thresholds 0.67 and 0.70), and for rewritten queries keep 67% and 96% / reject 100% and 50% (thresholds 0.68 and 0.64). The two averages are about the same and the rewritten threshold is less stable, so the in-sample gain was mostly threshold fitting and **rewriting was not adopted**. The same check says the optimistic "keeps 88%" above is closer to 79% on held-out questions.
 
 ### Agent with and without the relevance gate (9 probe questions, qualitative)
 
@@ -160,7 +162,7 @@ Needs a human:
 
 Can be done without a human (next candidates):
 
-- Fewer false "can't find" answers on documented questions: in the agent evaluation 2 of 7 documented questions were lost to the relevance gate and 1 to a missing citation. Options: recalibrate the threshold on a larger set, rewrite the query before searching (`rewrite_query` exists and is unused), or add a reranker. Not to be tuned on the 17-question set.
+- Fewer false "can't find" answers on documented questions: in the agent evaluation 2 of 7 documented questions were lost to the relevance gate and 1 to a missing citation. Rewriting the query before searching was tried and not adopted (see the score-gap section). Options left: recalibrate the threshold on a much larger set, or add a reranker. Not to be tuned on the 17-question set.
 - Adjacent topics: a similarity score cannot tell "Alertmanager receivers" from "Alertmanager routing trees"; that needs a relevance check beyond cosine, such as a judge model or a cross-encoder.
 - Small talk: with evidence required, "hello" also gets the honest "can't find" message; decide whether greetings should be allowed.
 - Wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
@@ -175,7 +177,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 
 Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly that it cannot be found, never guess**. Implemented as a hard rule (see `POST /v1/ask` and the honest-answer evaluation below), not just a prompt. The retrieval golden sets are accepted as the working set and can be updated later.
 
-- The relevance gate threshold 0.67 was calibrated on 42 answerable and 12 unanswerable questions and only for `nomic-embed-text`; revisit with a larger set or another embedding model.
+- The relevance gate threshold 0.67 was calibrated on 42 answerable and 12 unanswerable questions and only for `nomic-embed-text`; on held-out halves of that data the best threshold moved between 0.67 and 0.70 and kept about 79% of answerable questions, so expect roughly one in five documented questions to be lost to it. Revisit with a larger set or another embedding model.
 - Chat model: `qwen2.5:7b-instruct` chosen because it calls tools reliably and has no thinking mode; `qwen3:8b` is installed but was not compared.
 - Embeddings: local `nomic-embed-text` works on English and, with weaker vector results, on Chinese; compare with a hosted model in the week 5 retrieval eval.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
