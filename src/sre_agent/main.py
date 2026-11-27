@@ -1,0 +1,104 @@
+import hashlib
+import json
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from psycopg_pool import AsyncConnectionPool
+from redis.asyncio import Redis
+
+from .cache import Cache, RedisCache
+from .config import Settings
+from .models import Incident, IncidentIn
+from .repository import IncidentRepo, PgIncidentRepo
+
+PENDING = "pending"
+
+
+def create_app(
+    settings: Settings | None = None,
+    repo: IncidentRepo | None = None,
+    cache: Cache | None = None,
+) -> FastAPI:
+    """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup."""
+    cfg = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        pool = redis = None
+        if repo is None:
+            pool = AsyncConnectionPool(cfg.database_url, min_size=1, max_size=5, open=False)
+            await pool.open()
+            pg_repo = PgIncidentRepo(pool)
+            await pg_repo.init_schema()
+            app.state.repo = pg_repo
+        else:
+            app.state.repo = repo
+        if cache is None:
+            redis = Redis.from_url(cfg.redis_url, decode_responses=True)
+            app.state.cache = RedisCache(redis)
+        else:
+            app.state.cache = cache
+        yield
+        if pool:
+            await pool.close()
+        if redis:
+            await redis.aclose()
+
+    app = FastAPI(title="sre-diagnosis-agent", lifespan=lifespan)
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/v1/incidents", response_model=Incident, status_code=201)
+    async def create_incident(
+        body: IncidentIn,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, max_length=200),
+    ) -> Incident:
+        r, c = request.app.state.repo, request.app.state.cache
+        if not idempotency_key:
+            return await r.create(body.title, body.description)
+
+        key = f"idem:{idempotency_key}"
+        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+        claimed = await c.set_if_absent(
+            key, json.dumps({"hash": digest, "state": PENDING}), cfg.idempotency_ttl_seconds
+        )
+        if not claimed:
+            stored = json.loads(await c.get(key) or "{}")
+            if stored.get("hash") != digest:
+                raise HTTPException(422, "Idempotency-Key reused with a different body")
+            if stored.get("state") == PENDING:
+                raise HTTPException(409, "A request with this Idempotency-Key is in progress")
+            response.status_code = 200
+            return Incident.model_validate(stored["incident"])
+        try:
+            inc = await r.create(body.title, body.description)
+        except Exception:
+            await c.delete(key)  # let the client retry
+            raise
+        await c.set(
+            key,
+            json.dumps({"hash": digest, "state": "done", "incident": inc.model_dump(mode="json")}),
+            cfg.idempotency_ttl_seconds,
+        )
+        return inc
+
+    @app.get("/v1/incidents/{incident_id}", response_model=Incident)
+    async def get_incident(incident_id: int, request: Request) -> Incident:
+        r, c = request.app.state.repo, request.app.state.cache
+        key = f"incident:{incident_id}"
+        if hit := await c.get(key):
+            return Incident.model_validate_json(hit)
+        inc = await r.get(incident_id)
+        if inc is None:
+            raise HTTPException(404, "incident not found")
+        await c.set(key, inc.model_dump_json(), cfg.cache_ttl_seconds)
+        return inc
+
+    return app
+
+
+app = create_app()

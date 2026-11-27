@@ -2,7 +2,7 @@
 
 An open-source learning project: a conversational **SRE diagnosis agent** (runbook lookup and read-only incident triage) built on public data (Kubernetes docs, public postmortems). The goal is to practice and document the full production stack of an AI agent: RAG, tool calling, orchestration, evaluation, guardrails and observability.
 
-> Status: **planning**. No implementation yet. See [docs/study-plan.md](docs/study-plan.md) for the roadmap; check the commit history for real progress.
+> Status: **week 1 of 12**. Only the service skeleton exists (a FastAPI incident-notes API with Postgres, Redis caching and idempotency keys). There is no RAG, agent or evaluation code yet. See [docs/study-plan.md](docs/study-plan.md) for the roadmap; the commit history shows real progress.
 
 ## Scope
 
@@ -24,10 +24,21 @@ An open-source learning project: a conversational **SRE diagnosis agent** (runbo
 
 Python 3.12, FastAPI, Postgres + pgvector, Redis, Claude API, LangGraph, Langfuse, Ragas/DeepEval, MCP.
 
+## Quick start
+
+```bash
+uv sync
+docker compose up -d                    # Postgres (pgvector) + Redis, loopback only
+uv run pytest                           # unit tests with in-memory fakes
+SRE_AGENT_INTEGRATION=1 uv run pytest   # also runs tests against real Postgres/Redis
+uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
+```
+
 ## Docs
 
 - [docs/tech-stack.md](docs/tech-stack.md): the common skill stack for AI agent engineer roles, and how this project covers it.
 - [docs/study-plan.md](docs/study-plan.md): the 12-week plan with acceptance criteria.
+- [docs/resources.md](docs/resources.md): accounts, local environment, data sources and budget checklist.
 
 ## License
 
