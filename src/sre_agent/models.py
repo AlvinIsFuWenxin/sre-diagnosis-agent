@@ -17,6 +17,9 @@ class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     # With a session id the server remembers earlier questions and answers; without one it is stateless.
     session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    topic: str | None = Field(
+        default=None, pattern=r"^[a-z0-9_-]{1,32}$"
+    )  # default: the configured topic
 
 
 class EvidenceOut(BaseModel):

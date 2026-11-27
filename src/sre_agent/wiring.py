@@ -1,11 +1,12 @@
-"""Assemble the default agent: search_docs over a pgvector table, guarded, on a local model."""
+"""Assemble the default agent for a topic: search over its table, guarded, on a local model."""
 
-from sre_agent.agent import AgentRunner, Budget, LoopAgent
+from sre_agent.agent import SYSTEM, AgentRunner, Budget, LoopAgent
 from sre_agent.config import Settings
 from sre_agent.guardrails import GuardedAgent, ScreenedTools
 from sre_agent.llm import LLMClient, OllamaLLM
 from sre_agent.retrieval import BM25Index, HybridRetriever, OllamaEmbedder, PgVectorStore
 from sre_agent.tools import default_registry, search_docs_tool
+from sre_agent.topics import Topic, load_topic
 
 LOOKUP_NUDGE = (
     "Use one of your tools to look this up before answering. "
@@ -15,30 +16,45 @@ LOOKUP_NUDGE = (
 
 def build_agent(
     cfg: Settings,
+    topic: Topic | str | None = None,
     *,
     llm: LLMClient | None = None,
     retriever: HybridRetriever | None = None,
     embedder=None,
 ) -> AgentRunner:
     """Guards wrap the loop: injection and PII checks in, tool output screened, and out an answer
-    must rest on a real tool result (else an honest "can't find it") and cite what it retrieved.
+    must rest on a real tool result (else the topic's honest "can't find it") and cite what it
+    retrieved. The topic decides the table, tools, prompt, relevance gate and that message.
 
     Pass llm, retriever or embedder to replace the real local ones (tests do).
     """
+    if not isinstance(topic, Topic):
+        topic = load_topic(topic or cfg.topic)
     if retriever is None:
-        store = PgVectorStore(cfg.database_url, cfg.agent_table, dim=cfg.embedding_dim)
+        # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only.
+        table = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
+        gate = cfg.agent_min_vector_score
+        store = PgVectorStore(cfg.database_url, table, dim=cfg.embedding_dim)
         retriever = HybridRetriever(
             embedder or OllamaEmbedder(cfg.ollama_url, cfg.embedding_model),
             store,
             BM25Index(store.chunks()),
-            min_vector_score=cfg.agent_min_vector_score,
+            min_vector_score=gate if gate is not None else topic.min_vector_score,
         )
-    tools = default_registry({"query_metrics"})
-    tools.register(search_docs_tool(retriever))
+    tools = default_registry(set(topic.tools) - {"search_docs"})
+    if "search_docs" in topic.tools:
+        tools.register(search_docs_tool(retriever))
     loop = LoopAgent(
         llm or OllamaLLM(cfg.llm_model, cfg.ollama_url),
         ScreenedTools(tools),
         budget=Budget(max_steps=6, max_tokens=20_000),
+        # Topic first, core rules last: a 7B model follows the last instructions most closely.
+        system=f"{topic.prompt}\n\n{SYSTEM}" if topic.prompt else SYSTEM,
         nudge=LOOKUP_NUDGE,
     )
-    return GuardedAgent(loop, require_citations=True, require_evidence=True)
+    return GuardedAgent(
+        loop,
+        require_citations=True,
+        require_evidence=True,
+        no_evidence_answer=topic.no_evidence_message,
+    )

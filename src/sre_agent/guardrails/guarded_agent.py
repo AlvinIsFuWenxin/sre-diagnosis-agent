@@ -18,10 +18,15 @@ class GuardedAgent:
     """
 
     def __init__(
-        self, inner: AgentRunner, require_citations: bool = False, require_evidence: bool = False
+        self,
+        inner: AgentRunner,
+        require_citations: bool = False,
+        require_evidence: bool = False,
+        no_evidence_answer: str = NO_EVIDENCE_ANSWER,
     ) -> None:
         self._inner = inner
         self._require_citations, self._require_evidence = require_citations, require_evidence
+        self._no_evidence_answer = no_evidence_answer
 
     def run(self, question: str, history: list[Message] | None = None) -> AgentResult:
         if detect_injection(question).flagged:
@@ -35,7 +40,7 @@ class GuardedAgent:
 
         useful = [e for e in result.evidence if not e.is_error and e.result != NO_RESULTS]
         if self._require_evidence and not useful:
-            result.answer, result.status = NO_EVIDENCE_ANSWER, "no_evidence"
+            result.answer, result.status = self._no_evidence_answer, "no_evidence"
             return result
 
         if self._require_citations:

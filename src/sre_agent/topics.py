@@ -1,0 +1,68 @@
+"""A topic is one TOML file in topics/: which corpus the agent searches and how it behaves there."""
+
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+TOPICS_DIR = Path(__file__).resolve().parents[2] / "topics"
+_NAME = re.compile(r"^[a-z0-9_-]{1,32}$")
+DEFAULT_NO_EVIDENCE = (
+    "I can't find this in the documentation I have access to, so I won't guess. "
+    "Try rephrasing, or ask about a topic that is covered."
+)
+
+
+class TopicNotFound(LookupError):
+    pass
+
+
+@dataclass(frozen=True)
+class Topic:
+    name: str
+    title: str
+    table: str
+    min_vector_score: float | None = None
+    tools: tuple[str, ...] = ("search_docs",)
+    prompt: str = ""
+    no_evidence_message: str = DEFAULT_NO_EVIDENCE
+    golden_agent: str = ""
+
+
+def _path(name: str, root: Path) -> Path:
+    if not _NAME.match(name):
+        raise TopicNotFound(name)
+    path = root / f"{name}.toml"
+    if not path.is_file():
+        raise TopicNotFound(name)
+    return path
+
+
+def load_topic(name: str, root: Path | None = None) -> Topic:
+    path = _path(name, root or TOPICS_DIR)
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    for required in ("name", "title", "table"):
+        if not data.get(required):
+            raise ValueError(f"{path.name}: missing required field '{required}'")
+    if data["name"] != name:
+        raise ValueError(f"{path.name}: name '{data['name']}' does not match the file name")
+    return Topic(
+        name=data["name"],
+        title=data["title"],
+        table=data["table"],
+        min_vector_score=data.get("min_vector_score"),
+        tools=tuple(data.get("tools", ("search_docs",))),
+        prompt=data.get("prompt", "").strip(),
+        no_evidence_message=data.get("no_evidence_message", DEFAULT_NO_EVIDENCE),
+        golden_agent=data.get("golden_agent", ""),
+    )
+
+
+def list_topics(root: Path | None = None) -> dict[str, str]:
+    """Topic name -> title, for every valid topic file."""
+    root = root or TOPICS_DIR
+    return {
+        p.stem: load_topic(p.stem, root).title
+        for p in sorted(root.glob("*.toml"))
+        if _NAME.match(p.stem)
+    }

@@ -53,7 +53,7 @@ if [ -n "$table" ]; then
   ask_in 'When should I use a startup probe?' >/dev/null
   follow=$(ask_in 'And what happens to the liveness probe while it is running?')
   echo "ok  follow-up in the same session: ${follow%%|*} | ${follow#*|}"
-  key="session:$sid"
+  key="session:sre:$sid"
   [ "$(docker compose exec -T redis redis-cli exists "$key" | tr -d '\r')" = "1" ] || fail "session was not stored in redis"
   ttl=$(docker compose exec -T redis redis-cli ttl "$key" | tr -d '\r')
   [ "$ttl" -gt 0 ] || fail "stored session has no expiry (ttl=$ttl)"

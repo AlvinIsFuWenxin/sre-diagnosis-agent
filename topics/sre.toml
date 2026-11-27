@@ -1,0 +1,11 @@
+# One file per topic. The agent, its tools, honest "can't find" message and thresholds come from here.
+name = "sre"
+title = "SRE diagnosis (Kubernetes debugging, Pod configuration, Prometheus)"
+table = "chunks_sre_docs"              # pgvector table the topic searches
+min_vector_score = 0.67                # relevance gate, calibrated for nomic-embed-text on this corpus
+tools = ["search_docs", "query_metrics"]
+golden_agent = "examples/golden_sre_agent.jsonl"
+# No extra prompt on purpose: qwen2.5 already answers in the language of the question (checked on
+# Chinese questions), and a longer system prompt made it stop citing sources.
+prompt = ""
+no_evidence_message = "I can't find this in the documentation or metrics I have access to, so I won't guess. Try rephrasing, or ask about Kubernetes debugging, Pod configuration or Prometheus."

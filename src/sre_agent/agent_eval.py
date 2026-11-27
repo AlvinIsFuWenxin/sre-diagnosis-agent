@@ -1,6 +1,6 @@
 """Run the real default agent (build_agent) over an agent golden file and print each outcome.
 
-    uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.draft.jsonl
+    uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.jsonl
 Needs the compose services, Ollama, and SRE_AGENT_AGENT_TABLE set (for example in .env).
 """
 

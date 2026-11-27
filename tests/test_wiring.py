@@ -1,3 +1,4 @@
+from sre_agent.agent import SYSTEM
 from sre_agent.config import Settings
 from sre_agent.llm import FakeLLM, text_response, tool_use_response
 from sre_agent.retrieval import (
@@ -87,8 +88,40 @@ def test_the_default_agent_does_not_answer_from_memory_without_calling_a_tool():
     assert result.status == "no_evidence"
 
 
-def test_the_relevance_gate_is_on_by_default():
-    assert Settings().agent_min_vector_score == 0.67
+def test_the_relevance_gate_comes_from_the_topic_unless_the_settings_override_it():
+    from sre_agent.topics import load_topic
+
+    assert Settings().agent_min_vector_score is None  # no override
+    assert load_topic("sre").min_vector_score == 0.67
+
+
+def test_the_agent_follows_its_topic_tools_prompt_and_honest_message():
+    from sre_agent.topics import Topic
+
+    topic = Topic(
+        "demo",
+        "Demo",
+        "chunks_demo",
+        tools=("search_docs",),
+        prompt="Teach about demo things.",
+        no_evidence_message="Nothing about that in the demo corpus.",
+    )
+    llm = FakeLLM([text_response("Paris."), text_response("Paris again.")])
+
+    result = build_agent(Settings(), topic, llm=llm, retriever=retriever()).run(
+        "capital of France?"
+    )
+
+    assert (result.status, result.answer) == (
+        "no_evidence",
+        "Nothing about that in the demo corpus.",
+    )
+    assert [t["name"] for t in llm.calls[0]["tools"]] == ["search_docs"]
+    system = llm.calls[0]["system"]
+    assert "Teach about demo things." in system
+    assert system.endswith(
+        SYSTEM
+    )  # the citation and evidence rules stay last, where a small model weighs them most
 
 
 def test_the_default_agent_nudges_a_model_that_answers_without_looking_anything_up():

@@ -16,6 +16,7 @@ from .llm import LLMClient, OllamaLLM
 from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, UsageOut
 from .repository import IncidentRepo, PgIncidentRepo
 from .sessions import SessionStore
+from .topics import TopicNotFound, list_topics
 from .wiring import build_agent
 
 PENDING = "pending"
@@ -26,12 +27,13 @@ def create_app(
     repo: IncidentRepo | None = None,
     cache: Cache | None = None,
     agent: AgentRunner | None = None,
-    agent_factory: Callable[[Settings], AgentRunner] = build_agent,
+    agent_factory: Callable[[Settings, str], AgentRunner] = build_agent,
     memory_llm: LLMClient | None = None,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
-    /v1/ask needs an agent: pass one, or set SRE_AGENT_AGENT_TABLE so one is built at startup.
+    /v1/ask needs an agent: pass one (it serves the default topic), or set SRE_AGENT_AGENT_TABLE so
+    agents are built from topics/<name>.toml, the default topic at startup and others on first use.
     """
     cfg = settings or Settings()
 
@@ -51,9 +53,11 @@ def create_app(
             app.state.cache = RedisCache(redis)
         else:
             app.state.cache = cache
-        app.state.agent = (
-            agent if agent is not None else (agent_factory(cfg) if cfg.agent_table else None)
-        )
+        app.state.agents = {}
+        if agent is not None:
+            app.state.agents[cfg.topic] = agent
+        elif cfg.agent_table:
+            app.state.agents[cfg.topic] = agent_factory(cfg, cfg.topic)
         app.state.sessions = SessionStore(app.state.cache, cfg.session_ttl_seconds)
         app.state.memory_llm = memory_llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
         yield
@@ -68,13 +72,26 @@ def create_app(
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/v1/topics")
+    def topics() -> dict[str, str]:
+        return list_topics()
+
     @app.post("/v1/ask", response_model=AskOut)
     async def ask(body: AskIn, request: Request) -> AskOut:
-        runner = request.app.state.agent
+        topic = body.topic or cfg.topic
+        agents = request.app.state.agents
+        runner = agents.get(topic)
         if runner is None:
-            raise HTTPException(503, "LLM not configured")
+            if not cfg.agent_table:
+                raise HTTPException(503, "LLM not configured")
+            try:  # building reads the table and may take a moment, so off the event loop
+                runner = await run_in_threadpool(agent_factory, cfg, topic)
+            except TopicNotFound:
+                raise HTTPException(404, f"unknown topic: {topic}") from None
+            agents[topic] = runner
         sid, sessions = body.session_id, request.app.state.sessions
-        state = await sessions.load(sid) if sid else None
+        skey = f"{topic}:{sid}" if sid else None
+        state = await sessions.load(skey) if skey else None
 
         def work():  # blocking: the model calls (answer, and a summary when the session is long)
             memory = (
@@ -95,8 +112,8 @@ def create_app(
             return result, (memory.to_state() if memory else None)
 
         r, new_state = await run_in_threadpool(work)
-        if sid and new_state is not None:
-            await sessions.save(sid, new_state)
+        if skey and new_state is not None:
+            await sessions.save(skey, new_state)
         return AskOut(
             answer=r.answer,
             status=r.status,

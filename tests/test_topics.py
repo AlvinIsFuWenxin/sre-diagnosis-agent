@@ -1,0 +1,65 @@
+import pytest
+
+from sre_agent.topics import Topic, TopicNotFound, list_topics, load_topic
+
+
+def write(root, name, body):
+    (root / f"{name}.toml").write_text(body)
+
+
+MINIMAL = """
+name = "demo"
+title = "Demo topic"
+table = "chunks_demo"
+"""
+
+
+def test_the_shipped_sre_topic_has_the_settings_the_agent_used_before():
+    topic = load_topic("sre")
+
+    assert isinstance(topic, Topic)
+    assert (topic.table, topic.min_vector_score) == ("chunks_sre_docs", 0.67)
+    assert topic.tools == ("search_docs", "query_metrics")
+    assert "won't guess" in topic.no_evidence_message
+    assert topic.prompt == ""  # none on purpose, see topics/sre.toml
+
+
+def test_optional_fields_have_sensible_defaults(tmp_path):
+    write(tmp_path, "demo", MINIMAL)
+
+    topic = load_topic("demo", root=tmp_path)
+
+    assert topic.tools == ("search_docs",) and topic.min_vector_score is None
+    assert topic.prompt == "" and "won't guess" in topic.no_evidence_message
+
+
+def test_an_unknown_topic_raises(tmp_path):
+    with pytest.raises(TopicNotFound, match="nope"):
+        load_topic("nope", root=tmp_path)
+
+
+def test_a_topic_without_a_table_is_rejected_with_a_clear_message(tmp_path):
+    write(tmp_path, "bad", 'name = "bad"\ntitle = "No table"\n')
+
+    with pytest.raises(ValueError, match="table"):
+        load_topic("bad", root=tmp_path)
+
+
+def test_the_file_name_and_the_declared_name_must_agree(tmp_path):
+    write(tmp_path, "one", MINIMAL)  # declares name = "demo"
+
+    with pytest.raises(ValueError, match="name"):
+        load_topic("one", root=tmp_path)
+
+
+def test_topics_are_listed_by_name_and_title(tmp_path):
+    write(tmp_path, "demo", MINIMAL)
+    write(tmp_path, "other", MINIMAL.replace("demo", "other").replace("Other topic", "x"))
+
+    assert list_topics(root=tmp_path) == {"demo": "Demo topic", "other": "Demo topic"}
+
+
+@pytest.mark.parametrize("bad", ["../etc/passwd", "a b", "UPPER", "x" * 40])
+def test_topic_names_cannot_escape_the_topics_folder(bad, tmp_path):
+    with pytest.raises(TopicNotFound):
+        load_topic(bad, root=tmp_path)

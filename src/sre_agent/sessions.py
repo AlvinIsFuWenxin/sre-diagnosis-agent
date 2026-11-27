@@ -11,7 +11,7 @@ class SessionStore:
         self._cache, self._ttl = cache, ttl_seconds
 
     async def load(self, session_id: str) -> dict[str, Any] | None:
-        raw = await self._cache.get(f"session:{session_id}")
+        raw = await self._cache.get(f"session:{session_id}")  # callers pass "<topic>:<id>"
         return json.loads(raw) if raw else None
 
     async def save(self, session_id: str, state: dict[str, Any]) -> None:
