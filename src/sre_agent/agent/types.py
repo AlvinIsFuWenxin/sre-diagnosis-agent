@@ -21,7 +21,7 @@ class Evidence:
 @dataclass
 class AgentResult:
     answer: str
-    # answered | budget_exhausted | truncated | refused | declined
+    # answered | budget_exhausted | truncated | refused | declined | no_evidence
     status: str
     evidence: list[Evidence] = field(default_factory=list)
     steps: int = 0

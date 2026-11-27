@@ -35,7 +35,12 @@ def test_ask_runs_the_agent_and_returns_answer_status_and_usage():
 
 
 def test_ask_without_a_configured_agent_is_a_503():
-    with client() as c:
+    from sre_agent.config import Settings
+
+    app = create_app(
+        settings=Settings(agent_table=""), repo=MemoryIncidentRepo(), cache=MemoryCache()
+    )  # explicit settings: a local .env must not change this test
+    with TestClient(app) as c:
         assert c.post("/v1/ask", json={"question": "hello"}).status_code == 503
 
 

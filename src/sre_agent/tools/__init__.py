@@ -7,9 +7,10 @@ from sre_agent.tools.registry import (
     ToolSource,
     UnknownToolError,
 )
-from sre_agent.tools.search import search_docs_tool
+from sre_agent.tools.search import NO_RESULTS, search_docs_tool
 
 __all__ = [
+    "NO_RESULTS",
     "Tool",
     "ToolArgError",
     "ToolError",

@@ -7,9 +7,11 @@ from sre_agent.tools import Tool, ToolRegistry, default_registry
 GOOD = {"service": "checkout", "metric": "error_rate"}
 
 
-def agent(script, budget=None, tools=None):
+def agent(script, budget=None, tools=None, nudge=None):
     fake = FakeLLM(script)
-    return fake, LoopAgent(fake, tools or default_registry(), budget=budget or Budget())
+    return fake, LoopAgent(
+        fake, tools or default_registry(), budget=budget or Budget(), nudge=nudge
+    )
 
 
 def test_direct_answer_sums_usage():
@@ -130,3 +132,44 @@ def test_parallel_tool_calls_return_all_results_in_one_user_message():
 
     results = fake.calls[1]["messages"][-1]["content"]
     assert [r["tool_use_id"] for r in results] == ["a", "b"]
+
+
+NUDGE = "Use a tool to look this up first."
+
+
+def test_a_nudge_sends_a_model_that_skipped_the_tools_back_to_look_it_up():
+    fake, a = agent(
+        [
+            text_response("From memory: it is X."),
+            tool_use_response("t1", "lookup_docs", {"topic": "oomkilled"}),
+            text_response("From the docs: it is Y."),
+        ],
+        nudge=NUDGE,
+    )
+
+    result = a.run("what is it?")
+
+    assert result.answer == "From the docs: it is Y." and result.steps == 3
+    second_call = fake.calls[1]["messages"]
+    assert second_call[-1] == {"role": "user", "content": NUDGE}
+    assert second_call[-2]["role"] == "assistant"
+
+
+def test_the_nudge_is_sent_once_and_the_second_answer_is_accepted():
+    _, a = agent([text_response("memory one"), text_response("memory two")], nudge=NUDGE)
+
+    result = a.run("q")
+
+    assert (result.answer, result.steps) == ("memory two", 2)
+
+
+def test_no_nudge_when_a_tool_was_used_or_when_none_is_configured():
+    with_tool, a = agent(
+        [tool_use_response("t", "lookup_docs", {"topic": "x"}), text_response("done")], nudge=NUDGE
+    )
+    a.run("q")
+    without, b = agent([text_response("plain")])
+    b.run("q")
+
+    assert all(m.get("content") != NUDGE for m in with_tool.calls[-1]["messages"])
+    assert len(without.calls) == 1

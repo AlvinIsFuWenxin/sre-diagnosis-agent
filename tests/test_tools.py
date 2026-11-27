@@ -59,3 +59,23 @@ def test_default_registry_can_be_limited_to_named_tools():
     names = [s["name"] for s in default_registry({"query_metrics"}).specs()]
 
     assert names == ["query_metrics"]
+
+
+def test_search_docs_reports_an_empty_result_with_a_shared_constant():
+    from sre_agent.retrieval import (
+        BM25Index,
+        Document,
+        HashEmbedder,
+        HybridRetriever,
+        InMemoryVectorStore,
+        chunk_document,
+    )
+    from sre_agent.tools import NO_RESULTS, search_docs_tool
+
+    chunks = chunk_document(Document("a", "alpha beta"))
+    embedder, store = HashEmbedder(), InMemoryVectorStore()
+    store.add(chunks, embedder.embed([c.text for c in chunks]))
+    retriever = HybridRetriever(embedder, store, BM25Index(chunks), min_vector_score=0.9)
+    tool = search_docs_tool(retriever)
+
+    assert tool.func(tool.args_model(query="zebra quantum")) == NO_RESULTS

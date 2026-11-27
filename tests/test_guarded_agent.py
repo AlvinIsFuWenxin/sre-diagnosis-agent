@@ -69,3 +69,57 @@ def test_the_citation_check_is_not_silently_skipped_for_path_style_ids():
 
     assert invented.run("q").status == "declined"
     assert grounded.run("q").status == "answered"
+
+
+# honest answers: no evidence, no answer
+HONEST = "I can't find this in the documentation or metrics I have access to"
+
+
+def evidence_agent(answer, evidence):
+    return StubAgent(answer, evidence)
+
+
+def test_an_answer_without_any_evidence_is_replaced_by_an_honest_one():
+    guarded = GuardedAgent(evidence_agent("Generally you do X and Y.", []), require_evidence=True)
+
+    result = guarded.run("q")
+
+    assert result.status == "no_evidence"
+    assert result.answer.startswith(HONEST) and "Generally" not in result.answer
+
+
+def test_an_empty_search_does_not_count_as_evidence():
+    from sre_agent.tools import NO_RESULTS
+
+    empty = [Evidence("search_docs", {"query": "x"}, NO_RESULTS)]
+    guarded = GuardedAgent(evidence_agent("From my memory: ...", empty), require_evidence=True)
+
+    assert guarded.run("q").status == "no_evidence"
+
+
+def test_a_failed_tool_call_does_not_count_as_evidence_either():
+    failed = [Evidence("query_metrics", {}, "invalid arguments", is_error=True)]
+    guarded = GuardedAgent(evidence_agent("It is probably 4%.", failed), require_evidence=True)
+
+    assert guarded.run("q").status == "no_evidence"
+
+
+def test_a_real_tool_result_is_enough_evidence():
+    metrics = [Evidence("query_metrics", {}, '{"value": 4.2}')]
+    guarded = GuardedAgent(
+        evidence_agent("The error rate is 4.2%.", metrics), require_evidence=True
+    )
+
+    assert guarded.run("q").status == "answered"
+
+
+def test_evidence_is_not_required_unless_asked_for():
+    assert GuardedAgent(evidence_agent("hello", [])).run("q").status == "answered"
+
+
+def test_only_answers_are_replaced_a_refusal_or_budget_stop_keeps_its_status():
+    class Stopped:
+        def run(self, question):
+            return AgentResult("out of budget", "budget_exhausted", [], 6, Usage())
+
+    assert GuardedAgent(Stopped(), require_evidence=True).run("q").status == "budget_exhausted"

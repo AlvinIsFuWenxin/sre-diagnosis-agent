@@ -2,6 +2,8 @@ from pydantic import BaseModel, Field
 
 from sre_agent.tools.registry import Tool
 
+NO_RESULTS = "no results"  # what search_docs returns when nothing relevant was found
+
 
 class SearchDocsArgs(BaseModel):
     query: str = Field(min_length=1, description="Keywords describing the problem")
@@ -13,7 +15,7 @@ def search_docs_tool(retriever) -> Tool:
 
     def run(args: SearchDocsArgs) -> str:
         hits = retriever.search(args.query, k=args.k)
-        return "\n".join(f"[{h.chunk.id}] {h.chunk.text}" for h in hits) or "no results"
+        return "\n".join(f"[{h.chunk.id}] {h.chunk.text}" for h in hits) or NO_RESULTS
 
     return Tool(
         "search_docs",

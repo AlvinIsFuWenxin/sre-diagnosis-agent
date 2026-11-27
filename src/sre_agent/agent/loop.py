@@ -11,7 +11,8 @@ SYSTEM = (
     "square brackets, such as [path/to/page#0]. When your answer uses a retrieved document, copy "
     "that id exactly as shown, including every slash, right after the sentence it supports, "
     "for example: 'The container hit its memory limit [path/to/page#0].' Never invent ids. "
-    "If the evidence is insufficient or off topic, say so instead of answering."
+    "Answer only from tool results, never from general knowledge. If the tools return nothing "
+    "relevant, say you could not find it instead of answering."
 )
 
 
@@ -29,14 +30,18 @@ class LoopAgent:
         tools: ToolSource,
         budget: Budget | None = None,
         system: str = SYSTEM,
+        nudge: str | None = None,
     ) -> None:
         self._llm, self._tools, self._budget, self._system = llm, tools, budget or Budget(), system
+        # If the model tries to answer before using any tool, say this once and let it continue.
+        self._nudge = nudge
 
     def run(self, question: str) -> AgentResult:
         history: list[dict[str, Any]] = [{"role": "user", "content": question}]
         evidence: list[Evidence] = []
         done: dict[str, str] = {}  # identical successful calls are answered from here
         usage, steps = Usage(), 0
+        nudged = False
 
         def result(answer: str, status: str) -> AgentResult:
             return AgentResult(answer, status, evidence, steps, usage)
@@ -55,6 +60,15 @@ class LoopAgent:
                 return result(reply.text or "The model declined to answer.", "refused")
             calls = reply.tool_calls
             if not calls:
+                if (
+                    self._nudge
+                    and not nudged
+                    and not evidence
+                    and reply.stop_reason != "max_tokens"
+                ):
+                    nudged = True
+                    history.append({"role": "user", "content": self._nudge})
+                    continue
                 return result(
                     reply.text, "truncated" if reply.stop_reason == "max_tokens" else "answered"
                 )
