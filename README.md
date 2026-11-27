@@ -2,7 +2,7 @@
 
 An open-source learning project: a conversational **SRE diagnosis agent** (runbook lookup and read-only incident triage) built on public data (Kubernetes docs, public postmortems). The goal is to practice and document the full production stack of an AI agent: RAG, tool calling, orchestration, evaluation, guardrails and observability.
 
-> Status: **week 2 of 12, partly done**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys), an LLM client interface with a fake for tests, two mocked tools with schema validation, and a tool loop that feeds validation errors back to the model. No real model has been called yet. There is no RAG, real agent or evaluation code yet. See [docs/study-plan.md](docs/study-plan.md) for the roadmap; the commit history shows real progress.
+> Status: **early, no real model call yet**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys), and, built test-first against fakes and in-memory backends, an LLM client interface, tools with schema validation, a budgeted agent loop, hybrid retrieval (BM25 + vectors + RRF), retrieval metrics, regex guardrails and an in-memory tracer. Not done: a real Anthropic adapter, real embeddings and corpus, pgvector retrieval, LangGraph, MCP, Langfuse, and any measured retrieval or agent numbers. See [docs/progress.md](docs/progress.md) for the evidence per item.
 
 ## Scope
 

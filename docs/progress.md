@@ -17,34 +17,51 @@ Build `sre-diagnosis-agent`, a public learning project: a conversational SRE dia
 
 ## Current status (last updated 2026-11-27)
 
-Phase 0, week 1 of 12: **done**. Week 2: the key-free part is done; the live-API part waits for a human-created API key.
+Phase 0, week 1 of 12: **done**. Everything that can be built without a real model, a real corpus or a new dependency has been built test-first against fakes (see the table). No real LLM call has ever been made, so no number below is a model-quality result.
+
+States: **done** = real backend, tested; **built (fake)** = code and tests exist but run on a fake or in-memory backend; **not started**.
 
 | Item | State | Evidence |
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests | done | 32 passed with `SRE_AGENT_INTEGRATION=1` (31 plus 1 skipped without it); `ruff check` clean |
-| LLM layer (`src/sre_agent/llm/`) | done, fake only | `LLMClient` Protocol, `FakeLLM`, per-call usage log, schema-validated output with one retry; `tests/test_llm.py`, `tests/test_structured.py`. No real Anthropic adapter yet |
-| Tools and tool loop | done, mocked data | `tools/`: 2 tools with pydantic validation (`query_metrics`, `lookup_docs`); `tool_loop.py`: invalid args go back to the model as an error result and it retries, max-steps guard; `tests/test_tools.py`, `tests/test_tool_loop.py` |
-| CI | done | GitHub Actions run on `ca175c8` succeeded (ruff + pytest with service containers) |
+| Tests and lint | done | 100 passed with `SRE_AGENT_INTEGRATION=1` (99 plus 1 skipped without it); `ruff check` clean |
+| `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry | built (fake) | `tests/test_llm.py`, `tests/test_structured.py`. No Anthropic adapter yet |
+| `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
+| `agent/`: `AgentRunner` interface and the hand-written `LoopAgent`: step and token budget, over-budget runs end with the evidence so far, identical calls run once, refusal and truncation are not reported as answers | built (fake) | `tests/test_agent.py` |
+| `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. Not on pgvector, not on a real embedding model, no real corpus |
+| `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader | built (fake) | `tests/test_eval.py`. Runs on a 3-document toy corpus; **no retrieval comparison has been measured** |
+| `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
+| `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
+| End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
+| CI | done | GitHub Actions succeeded on every pushed commit up to `056ebf1` (checked 2026-11-27; the last three are docs-only). The code added since (`8bce2e9` and later) is **not pushed, so not yet run in CI** |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
-| Anthropic API key | **not created** | Needed for week 2 |
-| `kind` / `kubectl` | not installed | Needed from week 6 |
-| RAG, agent loop, eval, guardrails, tracing, MCP | not started | |
+| Anthropic API key | **not created** | Needed for any real LLM call |
+| `kind` / `kubectl` | not installed | Needed for read-only cluster tools |
+| MCP server, LangGraph agent, Langfuse, pgvector store, Ollama embedder | not started | Dependencies or services not yet approved or wired |
 
-## Next steps (week 2: LLM API basics)
+## Next steps
 
-Acceptance: a script that calls 2 tools and retries when the output fails schema validation. Verified so far only against `FakeLLM` (the retry behaviour is tested; no real model has been called).
+Needs a human (blocks real results):
 
-1. Human: create a separate Anthropic API key for this project and set a monthly spend limit before the first call. Put it in `.env`; never paste it into a chat or commit it.
-2. Human: approve adding the `anthropic` dependency (new third-party package, not yet installed).
-3. Real adapter implementing `LLMClient` on the `anthropic` SDK. Parameters come from the `claude-api` skill, not memory; note it advises a forced `tool_choice` is rejected on newer models, so steer with `auto`.
-4. One opt-in live test behind an env flag; then record tokens per request here (cost baseline from [resources.md](resources.md)).
+1. Create a separate Anthropic API key for this project and set a monthly spend limit before the first call. Put it in `.env`; never paste it into a chat or commit it.
+2. Approve new third-party dependencies, one by one: `anthropic` (real adapter), later `langgraph`, `mcp`, `langfuse`. None is installed.
+3. Pick the public corpus and check each source's license (week 3). Until then retrieval only runs on toy documents.
+4. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
 
-## Architecture decision (proposed, not yet implemented)
+Can be done without a human (next candidates):
 
-Target layering and request path are in [architecture.md](architecture.md). Key rules: packages are created in the week they are needed; every external dependency gets a Protocol plus an in-memory fake; week 6 and week 7 agents implement one `AgentRunner` interface; guardrails wrap the agent. Nothing under `src/` has been restructured yet.
+- pgvector store behind the same interface as `InMemoryVectorStore`, tested against the running Postgres.
+- Ollama embedder behind the `Embedder` Protocol (local only), with an opt-in live test.
+- `/v1/ask` endpoint that runs a `GuardedAgent`, with fakes in tests.
+- Conversation memory (summary of old turns), week 8.
+
+Once a key exists: `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`), one opt-in live test, then record tokens per request here as the cost baseline from [resources.md](resources.md). The week 2 acceptance (a script that calls 2 tools and retries on schema-invalid output) is covered by tests against `FakeLLM` only until then.
+
+## Architecture decision (implemented in the packages above)
+
+Target layering and request path are in [architecture.md](architecture.md). Key rules: packages are created in the week they are needed; every external dependency gets a Protocol plus a fake; week 6 and week 7 agents implement one `AgentRunner` interface; guardrails wrap the agent. The week 1 files in `src/sre_agent/` (API, repository, cache) stay flat and were not moved.
 
 ## Open decisions
 
@@ -55,7 +72,9 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 ## Known issues
 
 - `ruff format --check` flags the week 1 files `src/sre_agent/repository.py` and `tests/test_integration.py`; CI only runs `ruff check`, so left as is.
-- `run_tool_loop` ignores `stop_reason` (a truncated `max_tokens` reply would be returned as a final answer); handle in the week 6 agent loop.
+- `GuardedAgent` only checks the question on the way in and citations on the way out; there is no check on tool results (indirect prompt injection through retrieved text is untested).
+- Injection and PII checks are regex heuristics; the four known evasions in `tests/data/injection_cases.jsonl` are asserted as misses so a future improvement shows up as a deliberate test change.
+- `HashEmbedder` is lexical, so vector search and BM25 are correlated in tests; the hybrid-vs-keyword question can only be answered with a real embedding model and a real corpus.
 - `fastapi.testclient` prints a deprecation warning about `httpx` vs `httpx2`; harmless for now, revisit when upgrading dependencies.
 - Embedding model name and dimension must live in config; changing models means re-embedding and resizing the pgvector column.
 
@@ -64,7 +83,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 | Date | What happened |
 |---|---|
 | 2026-11-27 | Created the repo, plan, tech stack and resource checklist; enabled secret scanning; chose local embeddings and smoke-tested them; built the week 1 API skeleton with tests and CI (green). |
-| 2026-11-27 | Wrote the target architecture ([architecture.md](architecture.md)). Built the key-free part of week 2 test-first: `llm/` (Protocol, fake, usage log, structured output with retry), `tools/`, `tool_loop.py`; 32 tests pass locally. Real API calls blocked on a human-created key. |
+| 2026-11-27 | Wrote the target architecture ([architecture.md](architecture.md)). Built, test-first and on fakes, the parts that need no key, corpus or new dependency: `llm/`, `tools/`, `agent/`, `retrieval/`, `eval/`, `guardrails/`, `observability/` and an end-to-end test through all layers; 100 tests pass locally with the integration flag. Removed the first tool loop once `LoopAgent` covered it. Real API calls, real retrieval numbers and MCP/LangGraph/Langfuse remain blocked on human steps (see Next steps). |
 
 ## How to update
 

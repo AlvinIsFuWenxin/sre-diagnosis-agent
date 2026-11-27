@@ -1,10 +1,10 @@
 # Architecture
 
-Target architecture and the request path. Status marks what exists today; everything else is planned for the week shown. Update the status when a module lands. An interactive version of the same diagrams: [assets/architecture.html](assets/architecture.html) (open in a browser).
+Target architecture and the request path. Status marks what exists today; everything else is planned for the week shown. Update the status when a module lands. The authoritative status table is in [progress.md](progress.md). An interactive version of the same diagrams: [assets/architecture.html](assets/architecture.html) (open in a browser).
 
 ## Layers
 
-Solid green = exists (week 1). Dashed = planned. Purple = validation or approval gate.
+Green = exists with a real backend (week 1). Blue = built and tested, but on fakes or in-memory backends. Dashed = not started. Purple outline = validation or approval gate.
 
 ```mermaid
 flowchart TB
@@ -38,12 +38,16 @@ flowchart TB
     evalm -.->|"same AgentRunner interface"| agent
 
     classDef done fill:#d9f1ed,stroke:#0f766e,stroke-width:2px,color:#14202b
+    classDef built fill:#dbe8f7,stroke:#2563a8,stroke-width:2px,color:#14202b
     classDef plan fill:#ffffff,stroke:#55677a,stroke-dasharray:5 4,color:#14202b
     classDef gate fill:#ece7fa,stroke:#6d4fc2,stroke-width:2px,color:#14202b
     class api,redis,pg done
-    class agent,llm,retr,tools,mcp,mcpc,evalm,kind,obs,client plan
+    class agent,llm,retr,tools,evalm,obs built
+    class mcp,mcpc,kind,client plan
     class guard gate
 ```
+
+Built today (blue): `llm` has the interface, a fake and a usage log but no real Anthropic adapter; `retrieval` runs in memory with a hash embedder, not on pgvector or a real model; `tools` are mock data except `search_docs`, which wraps whichever retriever it is given; `observability` has an in-memory tracer, no Langfuse export; `guardrails` are regex heuristics. `mcp_server` and `kind` have no code.
 
 Dependencies point down only: `api` knows `guardrails`; `agent` knows the three interfaces `llm`, `retrieval`, `tools`. There is one tool registry; the MCP server is a second way out of it. `eval` replays the golden set through the same `AgentRunner` interface and is not in the request path.
 
