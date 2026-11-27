@@ -58,9 +58,9 @@ class Recorder:
         self._inner = inner
         self.rows: list[tuple[str, AgentResult, float]] = []
 
-    def run(self, question: str) -> AgentResult:
+    def run(self, question: str, history=None) -> AgentResult:
         start = time.perf_counter()
-        result = self._inner.run(question)
+        result = self._inner.run(question, history)
         self.rows.append((question, result, time.perf_counter() - start))
         return result
 

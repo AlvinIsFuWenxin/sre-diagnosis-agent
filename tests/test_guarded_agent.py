@@ -6,10 +6,12 @@ from sre_agent.llm import Usage
 class StubAgent:
     def __init__(self, answer="ok", evidence=None):
         self.questions: list[str] = []
+        self.histories: list = []
         self._result = AgentResult(answer, "answered", evidence or [], 1, Usage())
 
-    def run(self, question: str) -> AgentResult:
+    def run(self, question: str, history=None) -> AgentResult:
         self.questions.append(question)
+        self.histories.append(history)
         return self._result
 
 
@@ -119,7 +121,16 @@ def test_evidence_is_not_required_unless_asked_for():
 
 def test_only_answers_are_replaced_a_refusal_or_budget_stop_keeps_its_status():
     class Stopped:
-        def run(self, question):
+        def run(self, question, history=None):
             return AgentResult("out of budget", "budget_exhausted", [], 6, Usage())
 
     assert GuardedAgent(Stopped(), require_evidence=True).run("q").status == "budget_exhausted"
+
+
+def test_history_goes_to_the_inner_agent_unchanged_and_only_the_new_question_is_redacted():
+    inner = StubAgent()
+    history = [{"role": "user", "content": "earlier question"}]
+
+    GuardedAgent(inner).run("mail bob@example.com", history)
+
+    assert inner.histories == [history] and inner.questions == ["mail [EMAIL]"]

@@ -40,3 +40,18 @@ def test_a_second_summary_builds_on_the_first():
     assert "first summary" in llm.calls[1]["messages"][0]["content"]
     assert "second summary" in memory.messages()[0]["content"]
     assert len(llm.calls) == 2
+
+
+def test_memory_state_survives_a_round_trip_including_the_summary():
+    llm = FakeLLM([text_response("earlier: turn 0 and 1")])
+    memory = ConversationMemory(llm, summarize_after=2, keep_last=1)
+    fill(memory, 3)  # the third turn triggers a summary of the first two
+
+    restored = ConversationMemory.from_state(llm, memory.to_state(), summarize_after=2, keep_last=1)
+
+    assert restored.messages() == memory.messages()
+    assert "earlier: turn 0 and 1" in restored.messages()[0]["content"]
+
+
+def test_a_missing_state_gives_an_empty_memory():
+    assert ConversationMemory.from_state(FakeLLM([]), None).messages() == []

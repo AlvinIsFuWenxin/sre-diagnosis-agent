@@ -173,3 +173,15 @@ def test_no_nudge_when_a_tool_was_used_or_when_none_is_configured():
 
     assert all(m.get("content") != NUDGE for m in with_tool.calls[-1]["messages"])
     assert len(without.calls) == 1
+
+
+def test_earlier_conversation_is_sent_ahead_of_the_new_question():
+    fake, a = agent([text_response("because of X")])
+    earlier = [
+        {"role": "user", "content": "why is checkout slow?"},
+        {"role": "assistant", "content": "Looks like the database."},
+    ]
+
+    a.run("and why now?", earlier)
+
+    assert fake.calls[0]["messages"] == [*earlier, {"role": "user", "content": "and why now?"}]

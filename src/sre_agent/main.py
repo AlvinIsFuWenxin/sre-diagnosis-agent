@@ -6,12 +6,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
+from starlette.concurrency import run_in_threadpool
 
-from .agent import AgentRunner
+from .agent import AgentRunner, ConversationMemory
 from .cache import Cache, RedisCache
 from .config import Settings
+from .guardrails.checks import redact_pii
+from .llm import LLMClient, OllamaLLM
 from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, UsageOut
 from .repository import IncidentRepo, PgIncidentRepo
+from .sessions import SessionStore
 from .wiring import build_agent
 
 PENDING = "pending"
@@ -23,6 +27,7 @@ def create_app(
     cache: Cache | None = None,
     agent: AgentRunner | None = None,
     agent_factory: Callable[[Settings], AgentRunner] = build_agent,
+    memory_llm: LLMClient | None = None,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
@@ -49,6 +54,8 @@ def create_app(
         app.state.agent = (
             agent if agent is not None else (agent_factory(cfg) if cfg.agent_table else None)
         )
+        app.state.sessions = SessionStore(app.state.cache, cfg.session_ttl_seconds)
+        app.state.memory_llm = memory_llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
         yield
         if pool:
             await pool.close()
@@ -62,11 +69,34 @@ def create_app(
         return {"status": "ok"}
 
     @app.post("/v1/ask", response_model=AskOut)
-    def ask(body: AskIn, request: Request) -> AskOut:  # sync on purpose: run() blocks, so a thread
+    async def ask(body: AskIn, request: Request) -> AskOut:
         runner = request.app.state.agent
         if runner is None:
             raise HTTPException(503, "LLM not configured")
-        r = runner.run(body.question)
+        sid, sessions = body.session_id, request.app.state.sessions
+        state = await sessions.load(sid) if sid else None
+
+        def work():  # blocking: the model calls (answer, and a summary when the session is long)
+            memory = (
+                ConversationMemory.from_state(
+                    request.app.state.memory_llm,
+                    state,
+                    cfg.memory_summarize_after,
+                    cfg.memory_keep_last,
+                )
+                if sid
+                else None
+            )
+            result = runner.run(body.question, memory.messages() if memory else None)
+            # Only successful exchanges are remembered, and the question goes in redacted.
+            if memory and result.status == "answered":
+                memory.add("user", redact_pii(body.question).text)
+                memory.add("assistant", result.answer)
+            return result, (memory.to_state() if memory else None)
+
+        r, new_state = await run_in_threadpool(work)
+        if sid and new_state is not None:
+            await sessions.save(sid, new_state)
         return AskOut(
             answer=r.answer,
             status=r.status,

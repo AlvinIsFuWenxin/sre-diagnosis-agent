@@ -1,5 +1,6 @@
 from sre_agent.agent import AgentResult, AgentRunner
 from sre_agent.guardrails.checks import CITATION, check_citations, detect_injection, redact_pii
+from sre_agent.llm import Message
 from sre_agent.tools import NO_RESULTS
 
 NO_EVIDENCE_ANSWER = (
@@ -22,13 +23,13 @@ class GuardedAgent:
         self._inner = inner
         self._require_citations, self._require_evidence = require_citations, require_evidence
 
-    def run(self, question: str) -> AgentResult:
+    def run(self, question: str, history: list[Message] | None = None) -> AgentResult:
         if detect_injection(question).flagged:
             return AgentResult(
                 "Request refused: it looks like a prompt-injection attempt.", "refused"
             )
 
-        result = self._inner.run(redact_pii(question).text)
+        result = self._inner.run(redact_pii(question).text, history)
         if result.status != "answered":
             return result
 

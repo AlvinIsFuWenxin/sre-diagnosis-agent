@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     embedding_dim: int = 768
     # The API builds its agent from these; an empty table keeps /v1/ask off (503).
     agent_table: str = ""
+    session_ttl_seconds: int = 86400
+    memory_summarize_after: int = 10  # turns kept verbatim before older ones are summarised
+    memory_keep_last: int = 4
     # Relevance gate: no results when the best vector hit is below this cosine score. 0.67 was
     # calibrated on a small draft set for nomic-embed-text only; recalibrate for another model.
     agent_min_vector_score: float | None = 0.67

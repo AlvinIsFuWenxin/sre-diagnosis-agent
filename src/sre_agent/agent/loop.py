@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from sre_agent.agent.types import AgentResult, Budget, Evidence
-from sre_agent.llm import LLMClient, Usage
+from sre_agent.llm import LLMClient, Message, Usage
 from sre_agent.tools import ToolError, ToolSource
 
 SYSTEM = (
@@ -36,8 +36,8 @@ class LoopAgent:
         # If the model tries to answer before using any tool, say this once and let it continue.
         self._nudge = nudge
 
-    def run(self, question: str) -> AgentResult:
-        history: list[dict[str, Any]] = [{"role": "user", "content": question}]
+    def run(self, question: str, history: list[Message] | None = None) -> AgentResult:
+        history = [*(history or []), {"role": "user", "content": question}]
         evidence: list[Evidence] = []
         done: dict[str, str] = {}  # identical successful calls are answered from here
         usage, steps = Usage(), 0

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from sre_agent.llm import Usage
+from sre_agent.llm import Message, Usage
 
 
 @dataclass(frozen=True)
@@ -31,4 +31,4 @@ class AgentResult:
 class AgentRunner(Protocol):
     """The seam between the hand-written loop (W6) and the LangGraph rewrite (W7)."""
 
-    def run(self, question: str) -> AgentResult: ...
+    def run(self, question: str, history: list[Message] | None = None) -> AgentResult: ...
