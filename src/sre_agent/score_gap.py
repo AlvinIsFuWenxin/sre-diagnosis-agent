@@ -10,7 +10,8 @@ from pathlib import Path
 
 from sre_agent.config import Settings
 from sre_agent.eval import load_golden, separation
-from sre_agent.retrieval import BM25Index, OllamaEmbedder, PgVectorStore
+from sre_agent.llm import OllamaLLM
+from sre_agent.retrieval import BM25Index, OllamaEmbedder, PgVectorStore, rewrite_query
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -18,19 +19,24 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--table", required=True)
     parser.add_argument("--answerable", type=Path, nargs="+", required=True)
     parser.add_argument("--unanswerable", type=Path, nargs="+", required=True)
+    parser.add_argument(
+        "--rewrite", action="store_true", help="score the LLM-rewritten keyword query instead"
+    )
     args = parser.parse_args(argv)
 
     cfg = Settings()
     store = PgVectorStore(cfg.database_url, args.table, dim=cfg.embedding_dim)
     bm25 = BM25Index(store.chunks())
     embedder = OllamaEmbedder(cfg.ollama_url, cfg.embedding_model)
+    llm = OllamaLLM(cfg.llm_model, cfg.ollama_url) if args.rewrite else None
 
     def top_scores(path_list):
         rows = []
         for path in path_list:
             for case in load_golden(path):
-                vec_hits = store.search(embedder.embed([case.question])[0], k=1)
-                kw_hits = bm25.search(case.question, k=1)
+                query = rewrite_query(llm, case.question) if llm else case.question
+                vec_hits = store.search(embedder.embed([query])[0], k=1)
+                kw_hits = bm25.search(query, k=1)
                 rows.append(
                     (
                         case,
