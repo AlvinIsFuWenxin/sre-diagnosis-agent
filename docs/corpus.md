@@ -64,7 +64,7 @@ Same repository, license and pinned commit as above; path `content/zh-cn/docs/ta
 
 ## Golden sets
 
-The retrieval sets and the unanswerable set were written by the assistant from page headings and keyword searches of the pages, and **accepted by the user on 2026-11-27 as the working set** (`reviewed: true`), to be refined later; some labels may still be ambiguous. The agent set `golden_sre_agent.draft.jsonl` is new and still `reviewed: false`.
+The retrieval sets and the unanswerable set were written by the assistant from page headings and keyword searches of the pages, and **accepted by the user on 2026-11-27 as the working set** (`reviewed: true`), to be refined later; some labels may still be ambiguous. The agent set `golden_sre_agent.jsonl` is new and still `reviewed: false`.
 
 | File | Questions | Table |
 |---|---|---|
@@ -74,6 +74,6 @@ The retrieval sets and the unanswerable set were written by the assistant from p
 
 `examples/unanswerable_sre.jsonl` holds 12 questions the corpus cannot answer (empty `relevant`), used by `score_gap`.
 
-`examples/golden_sre_agent.draft.jsonl` holds 17 agent questions with expected statuses (`answered`, `no_evidence`, `refused`; `"tools": null` means the tools are not checked) for `agent_eval`, which runs the real default agent: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.draft.jsonl` (needs the compose services, Ollama and `SRE_AGENT_AGENT_TABLE`).
+`examples/golden_sre_agent.jsonl` holds 17 agent questions with expected statuses (`answered`, `no_evidence`, `refused`; `"tools": null` means the tools are not checked) for `agent_eval`, which runs the real default agent: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.jsonl` (needs the compose services, Ollama and `SRE_AGENT_AGENT_TABLE`).
 
 The two English files can be passed together to `eval_cli --golden` to test retrieval across both domains without a filter. The older `examples/golden_retrieval.jsonl` and `golden_agent.jsonl` belong to the six sample runbooks in `examples/runbooks/`, which are original text written for this project.

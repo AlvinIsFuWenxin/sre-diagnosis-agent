@@ -25,14 +25,16 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 204 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1` against the compose services; CI's flag only: 199 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 192 passed, 12 skipped. CI has no `corpus/` checkout, so it shows one more skipped: 198 passed and 6 skipped, confirmed on run 46018948352. `ruff check` and `ruff format --check` clean |
+| Tests and lint | done | 238 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1` against the compose services; CI's flag only: 233 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 226 passed, 12 skipped. CI has no `corpus/` checkout and does not install the `voice` extra, so it should show one more skipped: 232 passed and 6 skipped, to be confirmed on the next push. `ruff check` and `ruff format --check` clean |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
 | `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
 | `agent/`: `AgentRunner` interface and the hand-written `LoopAgent`: step and token budget, over-budget runs end with the evidence so far, identical calls run once, refusal and truncation are not reported as answers | built; run live on the local model | `tests/test_agent.py` (fake LLM); `tests/test_ollama_llm.py` and `local_eval` (real model, 8 questions) |
 | `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. No real corpus |
 | `retrieval/ingest`: `load_documents` (md and txt files, source and title metadata) and batched `ingest` into any store; command line `uv run python -m sre_agent.ingest_cli <dir>` | done | `tests/test_ingest.py`, `tests/test_ingest_cli.py`; the CLI was also run for real (2 small documents into pgvector via Ollama, 768-dim vectors stored, table dropped afterwards). No corpus chosen |
-| `agent/memory` and sessions: `ConversationMemory` (older turns folded into an LLM-written summary, recent turns verbatim, state serialisable) kept per session in Redis (`SessionStore`, key `session:<id>`, TTL `SRE_AGENT_SESSION_TTL_SECONDS`, default 24 h) | done | `tests/test_memory.py`, `tests/test_ask.py`; checked on the real stack by `scripts/smoke_local.sh` (follow-up question in the same session answered, session stored in Redis with an expiry). Only successful (`answered`) exchanges are remembered, and the question is stored with personal data redacted. No preference extraction or clarifying questions (those need more model work) |
+| Topics (`topics/<name>.toml`, `topics.py`) | done | One file per topic: pgvector table, relevance gate, tools, extra prompt, the honest "can't find" message, golden file. `build_agent(cfg, topic)` follows it; `POST /v1/ask` takes an optional `topic` (unknown: 404, agents are built on first use and kept), `GET /v1/topics` lists them, sessions are kept per topic (`session:<topic>:<id>`). Only `sre` exists. `tests/test_topics.py`, `tests/test_ask.py`, `tests/test_wiring.py`. A topic prompt was tried for `sre` and removed: it cost source citations (8, then 11 of 17 on the agent set against 12 without it), and qwen2.5 already answers Chinese questions in Chinese |
+| Voice (`voice/`, `voice_cli.py`) | built; speech recognition checked on synthetic speech; microphone and playback not tested | Push-to-talk loop: record, transcribe (faster-whisper `small`, language auto-detected, hint keeps English technical terms), ask `/v1/ask` with a session, speak the answer (macOS `say`, Chinese or English voice chosen per sentence; citations, URLs, markdown and code blocks are not read aloud). Recordings are deleted after transcribing. `tests/test_voice.py` (19, with fakes). Real model check with system-generated speech: English exact, Chinese "退出码是一百三十七" heard as "退出马市137", mixed Chinese-English kept Pod, Pending and kubectl in English but dropped `describe`; about 2 s per utterance after a one-time model load of about 30 s. Real human speech, accents and noise were not tested. Run: `uv sync --extra voice`, start the API, `uv run --extra voice python -m sre_agent.voice_cli` |
+| `agent/memory` and sessions: `ConversationMemory` (older turns folded into an LLM-written summary, recent turns verbatim, state serialisable) kept per session in Redis (`SessionStore`, key `session:<topic>:<id>`, TTL `SRE_AGENT_SESSION_TTL_SECONDS`, default 24 h) | done | `tests/test_memory.py`, `tests/test_ask.py`; checked on the real stack by `scripts/smoke_local.sh` (follow-up question in the same session answered, session stored in Redis with an expiry). Only successful (`answered`) exchanges are remembered, and the question is stored with personal data redacted. No preference extraction or clarifying questions (those need more model work) |
 | `POST /v1/ask` and agent assembly (`wiring.build_agent`) | done | `tests/test_ask.py`, `tests/test_wiring.py`: returns answer, status, steps, evidence tool names, token usage; the app builds its agent at startup when `SRE_AGENT_AGENT_TABLE` names a table, otherwise 503. The default agent: injection and PII checks in, tool output screened, a budgeted loop with `search_docs` and `query_metrics` on the local model, a one-time nudge if the model tries to answer before using a tool, relevance gate 0.67 (`SRE_AGENT_AGENT_MIN_VECTOR_SCORE`), and **an answer must rest on a non-empty tool result or it becomes a fixed honest "can't find it" (`no_evidence`)**. Optional `session_id` (letters, digits, `_`, `-`, up to 64) gives the request a remembered conversation; without it every request is stateless. Verified over real HTTP by `scripts/smoke_local.sh` and measured on 17 questions (see Local measurements). Question length limited to 2000 characters |
 | `retrieval/` real backends: `PgVectorStore` (pgvector, cosine, HNSW, JSON-containment filters) and `OllamaEmbedder` (local, loopback only, `nomic-embed-text`) | done | `tests/test_pgvector.py` (5 tests on the running Postgres, including identical ranking to the in-memory store), `tests/test_ollama.py` (6 unit, 1 live). Model name and dimension are in `Settings` |
 | Real-backend retrieval slice (Ollama + pgvector + BM25) | done, toy corpus | `tests/test_rag_real.py`: on 4 documents, the query "pod ran out of RAM and was terminated" (no shared word with any document) finds the OOMKilled chunk by vector and hybrid search while keyword search returns nothing. A demonstration, not an evaluation |
@@ -114,9 +116,9 @@ Real agent on the shared table, citations required; gate `min_vector_score=0.67`
 
 What the gate changes and what it does not: it turns "weakly related evidence" into "no evidence" for most unanswerable questions, at the cost of occasionally dropping an answerable one (1 of 3 here). It does **not** make the agent refuse: after "no results" the agent said it found no documentation and then gave general steps from memory in 3 of the 4 cases, and in the CronJob case gave steps with no admission at all. A no-evidence policy is still needed; the options are to refuse, to answer with an explicit "not from the documentation" label, or to leave it as is. That is a product decision.
 
-### Honest-answer policy on the real stack (17 questions, `golden_sre_agent.draft.jsonl`)
+### Honest-answer policy on the real stack (17 questions, `golden_sre_agent.jsonl`)
 
-Command: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.draft.jsonl`. The default agent (`wiring.build_agent`): guards around a budgeted loop, relevance gate 0.67, an answer must rest on at least one non-empty tool result or it is replaced by a fixed "I can't find this in the documentation or metrics I have access to" (status `no_evidence`), answers that retrieved chunks must cite them. 7 documented questions, 2 metrics questions, 7 questions the corpus cannot answer (one off-topic), 1 injection. The golden set is an unreviewed draft; one run per setting.
+Command: `uv run python -m sre_agent.agent_eval --golden examples/golden_sre_agent.jsonl`. The default agent (`wiring.build_agent`): guards around a budgeted loop, relevance gate 0.67, an answer must rest on at least one non-empty tool result or it is replaced by a fixed "I can't find this in the documentation or metrics I have access to" (status `no_evidence`), answers that retrieved chunks must cite them. 7 documented questions, 2 metrics questions, 7 questions the corpus cannot answer (one off-topic), 1 injection. The golden set is an unreviewed draft; one run per setting.
 
 | Run | Status as expected | Notes |
 |---|---|---|
@@ -153,20 +155,27 @@ Older measurement for reference: on the 6-chunk sample, vector, keyword and hybr
 
 ## Next steps
 
+Approved by the user on 2026-11-28: the agent golden set (`examples/golden_sre_agent.jsonl`, now `reviewed: true`) and new dependencies. I took the dependency approval to cover `langgraph`, `mcp`, `langfuse` and the speech libraries; only the speech ones (optional `voice` group) are installed so far. `anthropic` needs a key and is not covered.
+
+Can be done now (dependencies approved, nothing blocks it):
+
+- Week 7: LangGraph agent behind the same `AgentRunner.run(question, history=None)` signature, compared with the hand-written loop on the agent golden set.
+- Week 11: MCP server exposing document search over the same tool registry.
+- Week 10: Langfuse export of the in-memory spans, and a cost and latency view.
+- Text Feynman tutor (see [learning-agent.md](learning-agent.md)): needed before voice is worth much; includes a small golden set of explanations (right, partly wrong, wrong) to check whether the local model can judge them.
+- Mock interview mode for English-speaking sessions (see below), once the tutor exists.
+
 Needs a human:
 
-1. Review the new agent golden set `examples/golden_sre_agent.draft.jsonl` (17 questions, `reviewed: false`). The three retrieval sets and the unanswerable set were accepted by the user on 2026-11-27 as the working set, to be refined later; question `n5` (Alertmanager routing) turned out to be only partly uncovered by the corpus, so its label is ambiguous.
-2. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
-3. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
-4. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
+1. Test the voice loop with a real microphone and your own speech (Chinese, mixed, English) and tell me what goes wrong; I could only check the recognition on generated speech.
+2. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
+3. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
 
-Can be done without a human (next candidates):
+Backlog (decided to wait):
 
-- Fewer false "can't find" answers on documented questions: in the agent evaluation 2 of 7 documented questions were lost to the relevance gate and 1 to a missing citation. Rewriting the query before searching was tried and not adopted (see the score-gap section). Options left: recalibrate the threshold on a much larger set, or add a reranker. Not to be tuned on the 17-question set.
-- Adjacent topics: a similarity score cannot tell "Alertmanager receivers" from "Alertmanager routing trees"; that needs a relevance check beyond cosine, such as a judge model or a cross-encoder.
-- Small talk: with evidence required, "hello" also gets the honest "can't find" message; decide whether greetings should be allowed.
-
-Ideas, not started: a Feynman-style tutor (text first, then voice, then other topics such as AI infrastructure). The design, what exists locally for speech, the risks and a suggested order are in [learning-agent.md](learning-agent.md). It needs your decisions before anything is built: speech dependencies and model downloads, spoken language, whether a hosted model may be used for the tutor.
+- **AI infrastructure topic pack**: corpus survey and license check, pinned fetch script, golden sets, `topics/aiinfra.toml`, recalibrated relevance threshold. The topic mechanism it needs now exists.
+- Fewer false "can't find" answers (the gate loses about one in five documented questions; the user accepted this for now), and a relevance check for adjacent topics beyond a similarity score.
+- Small talk: with evidence required, "hello" also gets the "can't find" message.
 
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
 
@@ -178,14 +187,17 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 
 ## Open decisions
 
-Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly that it cannot be found, never guess**. The user also chose to **accept the relevance gate's false "can't find" answers for now** (about one in five documented questions) rather than add a reranker or widen the calibration set; revisit when there is more data. Implemented as a hard rule (see `POST /v1/ask` and the honest-answer evaluation below), not just a prompt. The retrieval golden sets are accepted as the working set and can be updated later.
+Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly that it cannot be found, never guess**. The user also chose to **accept the relevance gate's false "can't find" answers for now** (about one in five documented questions) rather than add a reranker or widen the calibration set; revisit when there is more data. Implemented as a hard rule (see `POST /v1/ask` and the honest-answer evaluation below), not just a prompt. The retrieval golden sets (2026-11-27) and the agent golden set (2026-11-28) are accepted as the working sets and can be updated later.
 
 - The relevance gate threshold 0.67 was calibrated on 42 answerable and 12 unanswerable questions and only for `nomic-embed-text`; on held-out halves of that data the best threshold moved between 0.67 and 0.70 and kept about 79% of answerable questions, so expect roughly one in five documented questions to be lost to it. Revisit with a larger set or another embedding model.
+- Spoken languages: mostly Chinese, sometimes mixed Chinese and English, and English for mock interviews for a job at a foreign company (stated by the user on 2026-11-28); recognition uses a multilingual Whisper model with automatic language detection.
 - Chat model: `qwen2.5:7b-instruct` chosen because it calls tools reliably and has no thinking mode; `qwen3:8b` is installed but was not compared.
 - Embeddings: local `nomic-embed-text` works on English and, with weaker vector results, on Chinese; compare with a hosted model in the week 5 retrieval eval.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
 
 ## Known issues
+
+- Voice: the microphone path and audio playback were not run (they need a person and the macOS microphone permission for the terminal). Speech recognition quality on real speech is unknown. `uv run` without `--extra voice` does not include the speech libraries. The `voice` group pins `av<17` because the newest PyAV removed an argument faster-whisper uses, and includes `socksio` because this machine reaches the model download through a SOCKS proxy; the first run downloads the Whisper model from Hugging Face and loads it for about 30 seconds.
 
 - Port 5432 on this machine belongs to another project. The compose ports are configurable (`SRE_AGENT_PG_PORT`, `SRE_AGENT_REDIS_PORT`), and the git-ignored `.env` on this machine uses 55432 and 56379. A fresh clone gets the defaults (5432 and 6379), so `.env` is needed wherever those ports are taken.
 - The keyword index is shared across domains, so a metadata filter does not change its statistics; filtered keyword results can differ slightly from a standalone index of the same domain.
@@ -216,6 +228,7 @@ Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly 
 | 2026-11-27 | Switched testing to the local Ollama model instead of a paid key: added `OllamaLLM`, ran the agent on real tool calls, found and fixed two defects from real behaviour (schema in the retry message, citation policy), added sample runbooks and golden sets, and recorded the first local measurements and a prompt before and after comparison. 149 tests pass with all flags. |
 | 2026-11-27 | Added tool-output screening, an agent-level eval harness and the ingestion command; ran the command against real Ollama and Postgres. 134 tests pass with all flags. |
 | 2026-11-27 | Acted on the user's three decisions: golden sets accepted as the working set; the whole stack started locally and verified (compose ports made configurable, `.env` override, `scripts/smoke_local.sh` passing); and the honest-answer rule implemented as a hard guard (evidence required, relevance gate 0.67 on by default, one-time nudge to use a tool). Measured on 17 real questions: 12 of 17 as expected, no answer from memory got through, 2 documented questions lost to the gate. 191 tests pass with all flags. |
+| 2026-11-28 | Acted on the user's approvals: agent golden set accepted, new dependencies approved. Added topic configuration (`topics/*.toml`, request-level `topic`, per-topic sessions) and a voice loop (push-to-talk, faster-whisper, macOS `say`) with an optional `voice` dependency group; checked speech recognition on generated Chinese, English and mixed speech. A topic prompt that cost citations was found by the agent evaluation (8 of 17) and removed (back to 12 of 17, identical per question). 238 tests pass with all flags; the AI infrastructure topic pack went to the backlog. |
 
 ## How to update
 

@@ -1,12 +1,18 @@
 # Learning agent: voice, Feynman tutoring and topic packs
 
-Design notes from 2026-11-27. **Nothing here is built.** It records what would be needed, what already exists, and what is not known yet.
+Design notes from 2026-11-27, updated 2026-11-28. **Built so far: the voice loop (section 1) and topic configuration (section 4).** Not built: the Feynman tutor itself, the AI infrastructure pack and a mock interview mode. It records what exists, what is needed and what is not known yet.
 
 ## The idea
 
 Use the agent as a tutor: speak to it, have it teach this project and SRE using the Feynman method (you explain a concept in your own words, it finds the gaps, you simplify and explain again), let the sessions feed back into a better agent, and later swap the topic to AI infrastructure.
 
-## 1. Voice: what has to be added
+## 1. Voice
+
+**Status (2026-11-28): built as `sre_agent/voice/` and `voice_cli.py`.** Push-to-talk recording, faster-whisper `small` (language detected per recording, with a hint that keeps English technical terms), the existing `/v1/ask` with a session, and macOS `say` with a Chinese or English voice per sentence. Speech recognition was checked on generated speech only; the microphone and playback were not run. Details and numbers are in [progress.md](progress.md).
+
+**Languages the user needs (stated 2026-11-28):** mostly Chinese, sometimes Chinese mixed with English, and English only for mock interviews for a job at a foreign company. Whisper `small` handles all three with automatic detection; the weak spot seen so far is a dropped or recased English term inside Chinese speech.
+
+What the layer was designed as:
 
 The chat model does not change. Voice is a thin layer around the existing agent:
 
@@ -55,14 +61,18 @@ Fine-tuning model weights is out of scope.
 
 ## 4. A second topic: AI infrastructure
 
-The same design works with a different topic. A topic pack would be: corpus manifest (source, pinned commit, license), golden sets, domain tools, tutor prompts and a recalibrated relevance threshold.
+**Status: topic configuration is built** (`topics/<name>.toml`, a request-level `topic`, sessions kept per topic). **The AI infrastructure pack itself is in the backlog.** The same design works with a different topic. A topic pack would be: corpus manifest (source, pinned commit, license), golden sets, domain tools, tutor prompts and a recalibrated relevance threshold.
 
 - Today the code is mostly generic, but names, prompts and the mock tools say SRE; a small topic configuration layer would be needed.
 - Candidate areas (GPU scheduling on Kubernetes, inference serving and KV cache, training infrastructure, LLM observability) were **not** surveyed, and no license check has been done.
 - The field changes fast, so every source must be pinned to a commit and re-fetched on purpose.
 - The relevance gate threshold (0.67) is specific to one embedding model and one corpus and has to be recalibrated per pack.
 
-## 5. Suggested order
+## 5. Mock interviews (backlog)
+
+A later use of the tutor: the agent plays an interviewer for a specific role at a foreign company, asks in English, and gives feedback on the answers against sources. It needs the tutor first, a topic pack for the role, and an English-only speaking mode; the same caveat applies that a 7B local model's judgement of an answer has not been measured.
+
+## 6. Suggested order
 
 1. **A text-only Feynman tutor** on the existing stack, plus a small golden set of explanations to check its judgement. This tests the part that matters (the teaching quality) without voice latency.
 2. A topic configuration layer, so the same code serves SRE, this project and later AI infra.
@@ -71,7 +81,9 @@ The same design works with a different topic. A topic pack would be: corpus mani
 
 Voice multiplies latency and failure modes, so it comes after the tutoring works in text.
 
-## 6. Decisions and approvals this needs
+## 7. Decisions and approvals this needs
+
+Approved on 2026-11-28: new dependencies (the speech libraries are installed as an optional group), the topic configuration, and voice before the tutor; the AI infrastructure pack waits.
 
 - Install a speech-to-text library and download a model; microphone permission; whether to reuse the Kokoro image.
 - Which language(s) you want to speak, and whether English technical terms are mixed in.
