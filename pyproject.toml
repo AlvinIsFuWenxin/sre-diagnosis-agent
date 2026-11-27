@@ -13,6 +13,15 @@ dependencies = [
     "redis>=5.0",
 ]
 
+[project.optional-dependencies]
+voice = [
+    "av>=11,<17",
+    "faster-whisper>=1.2.1",
+    "numpy>=2.5.5",
+    "socksio>=1.0.0",
+    "sounddevice>=0.5.6",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",

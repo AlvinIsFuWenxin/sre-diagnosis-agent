@@ -30,5 +30,5 @@ def _is_loopback(host: str) -> bool:
 def require_loopback(base_url: str) -> str:
     """Return base_url without a trailing slash, or raise if it is not a loopback host."""
     if not _is_loopback(urlparse(base_url).hostname or ""):
-        raise ValueError(f"Ollama host must be loopback, got {base_url}")
+        raise ValueError(f"host must be loopback, got {base_url}")
     return base_url.rstrip("/")
