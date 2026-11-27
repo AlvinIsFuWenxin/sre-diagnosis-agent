@@ -13,6 +13,10 @@ What has to exist for the project in [study-plan.md](study-plan.md) to actually 
 | Code hosting and CI | GitHub (already set up) with Actions | Week 1 | Store API keys only as Actions secrets, never in the repo |
 | Package index | PyPI | Week 1 | Pin versions; review new dependencies before adding |
 
+### Embedding decision (2026-11-27)
+
+Start with local `nomic-embed-text` via Ollama (274 MB, 768 dimensions). A smoke test on an Apple M3 Pro with 18 GB RAM embedded 5 short docs in about 0.2 s and 3 queries in about 30 ms, and ranked the right document first on 3 of 3 toy queries. That is a sanity check only, not an evaluation: the real comparison against a hosted model happens in the week 5 retrieval eval. Keep the embedding model name and dimension in config, because switching models means re-embedding everything and changing the pgvector column size.
+
 ## 2. Local environment
 
 | Need | Why | Notes |
