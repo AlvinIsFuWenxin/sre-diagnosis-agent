@@ -69,7 +69,7 @@ Two defects found by this run and fixed with tests first: the retry message afte
 
 Needs a human:
 
-1. Pick the public corpus and check each source's license (week 3). This is now the main blocker for meaningful numbers: the retrieval comparison needs far more than 6 chunks and a golden set not written by the corpus author.
+1. Approve the corpus (recommendation in [resources.md](resources.md)) and the download of the chosen paths (week 3). This is now the main blocker for meaningful numbers: the retrieval comparison needs far more than 6 chunks and a golden set not written by the corpus author.
 2. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
 3. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
 4. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
@@ -90,7 +90,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 
 - Embeddings: local `nomic-embed-text` is wired and works on English toy text; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
-- Which public postmortems and docs to ingest, after checking each license (week 3).
+- Which public docs to ingest (week 3): compared in [resources.md](resources.md) (checked 2026-11-27). Recommendation, awaiting approval to download: Kubernetes debug and pods docs (CC BY 4.0, 44 files) pinned to a commit, then the Chinese debug docs and the Prometheus docs. Postmortem lists have no declared license, so only links plus own summaries.
 
 ## Known issues
 

@@ -47,6 +47,25 @@ No separate GPU is needed: the local chat and embedding models ran on the projec
 
 Rule: no employer data, no real production logs, no customer data, even redacted.
 
+### Corpus comparison (checked 2026-11-27)
+
+Licenses are as declared in each repository (GitHub API plus the LICENSE file where it was ambiguous); sizes are markdown only, measured with the GitHub trees API. Nothing has been downloaded yet. Not checked: per-file third-party notices inside the docs, and the Google SRE books (not on GitHub; do not assume they are usable).
+
+| Candidate | License | Volume | Content | Fit | Risks |
+|---|---|---|---|---|---|
+| Kubernetes docs, debug and pods subset (`kubernetes/website`: `tasks/debug`, `concepts/workloads/pods`, `concepts/configuration`) | CC BY 4.0 | 44 files, about 480 KB (roughly 600 to 800 chunks, my estimate) | Task-style troubleshooting (debug pods, services, init containers, failure reasons) plus pod concepts | Very high. Close neighbours (`debug-pods`, `debug-running-pod`, `determine-reason-pod-failure`) make retrieval non-trivial, unlike the 6-chunk sample | `main` changes daily, so pin a commit. Attribution required. The repo is 566 MB, so fetch only these paths |
+| Same repo, Chinese debug docs (`content/zh-cn/docs/tasks/debug`) | CC BY 4.0 | 22 files, 277 KB | Translations of the debug tasks | High for the open Chinese-language question | `BM25Index` tokenizes with `[a-z0-9]+`, so Chinese text is invisible to keyword search today; only vector search would work until the tokenizer changes. Translations can lag the English |
+| Same repo, broad (`tasks`, `concepts`) | CC BY 4.0 | 412 files, about 3.9 MB | Reference and concept pages | Medium; useful later to test scale | Mostly background, not troubleshooting |
+| Prometheus docs (`prometheus/docs`, `docs/`) | Apache-2.0 plus NOTICE | 70 files, 812 KB | Querying, alerting, storage, operations | Medium to high; a second domain for routing and metadata-filter tests, and matches the `query_metrics` tool | Keep the NOTICE if anything is redistributed (we only ingest locally) |
+| Kafka docs (`apache/kafka`, `docs/`) | Apache-2.0 | 112 files, 1.6 MB | Mostly configuration and design reference | Low for troubleshooting | Defer |
+| etcd docs (`etcd-io/website`) | Content CC BY 4.0, code Apache-2.0 (GitHub shows NOASSERTION because it is dual) | 701 files, 4.8 MB | Operations and failure modes | Medium | Versioned copies likely create near-duplicate chunks that distort retrieval; defer |
+| Istio ops docs (`istio/istio.io`, `docs/ops`) | Apache-2.0 | 70 files, 467 KB | Troubleshooting for one product | Low (niche) | Defer |
+| PostgreSQL docs (`postgres/postgres`) | GitHub shows NOASSERTION; not read in detail | Not measured | SGML or XML, not markdown | Medium | Costly to ingest; defer |
+| Public postmortems (`danluu/post-mortems`) | **None declared** (no LICENSE file, README has no license statement) | 282 entries | Links with a one-line summary each | Good for "similar incident" questions | Default copyright applies and the linked articles have their own; keep only the link plus your own summary, never the text. Not a primary corpus |
+| k8s.af source (`hjacobs/kubernetes-failure-stories`) | None declared; archived since 2020 | Small | Failure story links | Low | Same as above, and stale |
+
+Recommendation: start with the Kubernetes debug and pods subset in English (44 files), pinned to a commit, then repeat the same questions on the Chinese debug docs as a separate experiment, and add the Prometheus docs as the second domain. Fetch with a sparse checkout into a new empty directory outside the repo and treat it as untrusted data (read it, never run anything from it). Do not commit the corpus; commit a manifest with repository, commit hash, paths, license and retrieval date, and keep the `source` metadata so answers can attribute it.
+
 ## 4. Golden set (human effort)
 
 - Size: 80-100 questions across five categories (facts, needs tools, needs clarification, should refuse, injection).
