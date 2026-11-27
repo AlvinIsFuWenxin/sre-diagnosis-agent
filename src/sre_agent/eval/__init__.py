@@ -8,12 +8,14 @@ from sre_agent.eval.retrieval import (
     load_golden,
     mrr,
 )
+from sre_agent.eval.scores import Separation, separation
 
 __all__ = [
     "AgentCase",
     "AgentReport",
     "GoldenCase",
     "RetrievalReport",
+    "Separation",
     "evaluate_agent",
     "evaluate_retrieval",
     "format_table",
@@ -21,4 +23,5 @@ __all__ = [
     "load_agent_cases",
     "load_golden",
     "mrr",
+    "separation",
 ]
