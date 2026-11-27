@@ -20,3 +20,32 @@ def test_cli_fails_loudly_on_a_missing_directory(tmp_path, capsys):
         main([str(tmp_path / "nope")], embedder=HashEmbedder(), store=InMemoryVectorStore())
 
     assert exc.value.code == 2
+
+
+def test_cli_ingests_hugo_docs_from_chosen_subtrees_with_citable_urls(tmp_path):
+    docs = tmp_path / "docs"
+    (docs / "tasks" / "debug").mkdir(parents=True)
+    (docs / "concepts").mkdir(parents=True)
+    (docs / "tasks" / "debug" / "debug-pods.md").write_text(
+        "---\ntitle: Debug Pods\n---\n\nA pod stuck in Pending cannot be scheduled.\n"
+    )
+    (docs / "concepts" / "skipped.md").write_text("---\ntitle: Skipped\n---\n\nNot wanted.\n")
+    store = InMemoryVectorStore()
+
+    report = main(
+        [
+            str(docs),
+            "--format",
+            "hugo",
+            "--subdir",
+            "tasks/debug",
+            "--url-base",
+            "https://kubernetes.io/docs",
+        ],
+        embedder=HashEmbedder(),
+        store=store,
+    )
+
+    assert report.documents == 1
+    hit = store.search(HashEmbedder().embed(["pod pending scheduled"])[0], k=1)[0]
+    assert hit.chunk.metadata["url"] == "https://kubernetes.io/docs/tasks/debug/debug-pods/"

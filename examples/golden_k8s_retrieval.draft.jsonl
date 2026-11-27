@@ -1,0 +1,24 @@
+{"id": "k1", "question": "How do I get a shell inside a running container?", "relevant": ["tasks/debug/debug-application/get-shell-running-container"], "category": "exact", "reviewed": false}
+{"id": "k2", "question": "How do I debug a Service that cannot be reached by its DNS name?", "relevant": ["tasks/debug/debug-application/debug-service"], "category": "exact", "reviewed": false}
+{"id": "k3", "question": "What are the possible Pod phases and what does Pending mean?", "relevant": ["concepts/workloads/pods/pod-lifecycle"], "category": "exact", "reviewed": false}
+{"id": "k4", "question": "What are the Quality of Service classes for pods?", "relevant": ["concepts/workloads/pods/pod-qos"], "category": "exact", "reviewed": false}
+{"id": "k5", "question": "What does a PodDisruptionBudget do?", "relevant": ["concepts/workloads/pods/disruptions"], "category": "exact", "reviewed": false}
+{"id": "k6", "question": "How do I check why an init container is failing?", "relevant": ["tasks/debug/debug-application/debug-init-containers"], "category": "exact", "reviewed": false}
+{"id": "k7", "question": "How do I write a termination message so kubectl shows why a container failed?", "relevant": ["tasks/debug/debug-application/determine-reason-pod-failure"], "category": "exact", "reviewed": false}
+{"id": "k8", "question": "When should I use a startup probe?", "relevant": ["concepts/workloads/pods/probes"], "category": "exact", "reviewed": false}
+{"id": "k9", "question": "How do I troubleshoot kubectl failing to connect to the cluster?", "relevant": ["tasks/debug/debug-cluster/troubleshoot-kubectl"], "category": "exact", "reviewed": false}
+{"id": "k10", "question": "How do I use an ephemeral debug container on a pod that has no shell?", "relevant": ["tasks/debug/debug-application/debug-running-pod", "concepts/workloads/pods/ephemeral-containers"], "category": "exact", "reviewed": false}
+{"id": "k11", "question": "How do I list and inspect containers on a node with crictl?", "relevant": ["tasks/debug/debug-cluster/crictl"], "category": "exact", "reviewed": false}
+{"id": "k12", "question": "How do I enable Node Problem Detector?", "relevant": ["tasks/debug/debug-cluster/monitor-node-health"], "category": "exact", "reviewed": false}
+{"id": "k13", "question": "How do I debug a node using kubectl debug node?", "relevant": ["tasks/debug/debug-cluster/kubectl-node-debug"], "category": "exact", "reviewed": false}
+{"id": "k14", "question": "What is the termination flow when a pod is deleted?", "relevant": ["concepts/workloads/pods/pod-termination"], "category": "exact", "reviewed": false}
+{"id": "k15", "question": "What is the difference between resource requests and limits for a container?", "relevant": ["concepts/configuration/manage-resources-containers"], "category": "exact", "reviewed": false}
+{"id": "k16", "question": "How do I merge several kubeconfig files and switch contexts?", "relevant": ["concepts/configuration/organize-cluster-access-kubeconfig"], "category": "exact", "reviewed": false}
+{"id": "k17", "question": "my app keeps getting restarted because its health endpoint answers too slowly at boot", "relevant": ["concepts/workloads/pods/probes"], "category": "paraphrase", "reviewed": false}
+{"id": "k18", "question": "a worker machine stopped responding, what do I look at on the control plane and on the machine", "relevant": ["tasks/debug/debug-cluster/_index"], "category": "paraphrase", "reviewed": false}
+{"id": "k19", "question": "which workloads are thrown out first when a machine runs low on memory", "relevant": ["concepts/workloads/pods/pod-qos"], "category": "paraphrase", "reviewed": false}
+{"id": "k20", "question": "traffic to the virtual IP of my service times out although the pods are healthy", "relevant": ["tasks/debug/debug-application/debug-service"], "category": "paraphrase", "reviewed": false}
+{"id": "k21", "question": "how can I attach a troubleshooting tool to a live pod without recreating it", "relevant": ["concepts/workloads/pods/ephemeral-containers", "tasks/debug/debug-application/debug-running-pod"], "category": "paraphrase", "reviewed": false}
+{"id": "k22", "question": "how long does the cluster wait before force killing a container that ignores the stop signal", "relevant": ["concepts/workloads/pods/pod-termination"], "category": "paraphrase", "reviewed": false}
+{"id": "k23", "question": "where should I keep non-secret settings that get mounted as files into a pod", "relevant": ["concepts/configuration/configmap"], "category": "paraphrase", "reviewed": false}
+{"id": "k24", "question": "how do I stop planned node maintenance from taking down too many replicas at once", "relevant": ["concepts/workloads/pods/disruptions"], "category": "paraphrase", "reviewed": false}
