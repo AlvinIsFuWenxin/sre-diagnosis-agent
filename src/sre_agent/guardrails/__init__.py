@@ -8,6 +8,7 @@ from sre_agent.guardrails.checks import (
     redact_pii,
 )
 from sre_agent.guardrails.guarded_agent import GuardedAgent
+from sre_agent.guardrails.screen import ScreenedTools
 
 __all__ = [
     "ApprovalDenied",
@@ -16,6 +17,7 @@ __all__ = [
     "GuardedRegistry",
     "InjectionVerdict",
     "Redaction",
+    "ScreenedTools",
     "check_citations",
     "detect_injection",
     "redact_pii",

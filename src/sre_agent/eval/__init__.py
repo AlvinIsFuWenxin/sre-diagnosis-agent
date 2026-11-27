@@ -1,3 +1,4 @@
+from sre_agent.eval.agent import AgentCase, AgentReport, evaluate_agent, load_agent_cases
 from sre_agent.eval.retrieval import (
     GoldenCase,
     RetrievalReport,
@@ -9,11 +10,15 @@ from sre_agent.eval.retrieval import (
 )
 
 __all__ = [
+    "AgentCase",
+    "AgentReport",
     "GoldenCase",
     "RetrievalReport",
+    "evaluate_agent",
     "evaluate_retrieval",
     "format_table",
     "hit_rate_at_k",
+    "load_agent_cases",
     "load_golden",
     "mrr",
 ]
