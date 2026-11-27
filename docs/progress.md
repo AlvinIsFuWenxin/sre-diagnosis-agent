@@ -39,7 +39,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
-| CI | done | GitHub Actions succeeded on every pushed commit up to `056ebf1` (checked 2026-11-27; the last three are docs-only). The code added since (`8bce2e9` and later) is **not pushed, so not yet run in CI** |
+| CI | done | GitHub Actions run 45955556534 on `7a35a32` succeeded (2026-11-27): `ruff check` clean, 131 passed, 3 skipped (the Ollama tests, which CI cannot run). Earlier pushed commits were green too |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | **not created** | Needed for any real LLM call |
