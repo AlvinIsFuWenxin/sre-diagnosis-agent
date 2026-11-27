@@ -47,7 +47,7 @@ flowchart TB
     class guard gate
 ```
 
-Built today (blue): `llm` has the interface, a fake and a usage log but no real Anthropic adapter; `retrieval` runs in memory with a hash embedder, not on pgvector or a real model; `tools` are mock data except `search_docs`, which wraps whichever retriever it is given; `observability` has an in-memory tracer, no Langfuse export; `guardrails` are regex heuristics. `mcp_server` and `kind` have no code.
+Built today (blue): `llm` has the interface, a fake and a usage log but no real Anthropic adapter; `retrieval` defaults to in-memory with a hash embedder, but `PgVectorStore` and the local `OllamaEmbedder` exist and are tested against the real services (no ingestion pipeline or real corpus yet); `tools` are mock data except `search_docs`, which wraps whichever retriever it is given; `observability` has an in-memory tracer, no Langfuse export; `guardrails` are regex heuristics. `mcp_server` and `kind` have no code.
 
 Dependencies point down only: `api` knows `guardrails`; `agent` knows the three interfaces `llm`, `retrieval`, `tools`. There is one tool registry; the MCP server is a second way out of it. `eval` replays the golden set through the same `AgentRunner` interface and is not in the request path.
 

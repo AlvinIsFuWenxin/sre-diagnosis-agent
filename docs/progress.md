@@ -25,11 +25,13 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 100 passed with `SRE_AGENT_INTEGRATION=1` (99 plus 1 skipped without it); `ruff check` clean |
+| Tests and lint | done | 115 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 112 passed, 3 skipped (Ollama); plain `uv run pytest`: 106 passed, 9 skipped; `ruff check` clean |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry | built (fake) | `tests/test_llm.py`, `tests/test_structured.py`. No Anthropic adapter yet |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
 | `agent/`: `AgentRunner` interface and the hand-written `LoopAgent`: step and token budget, over-budget runs end with the evidence so far, identical calls run once, refusal and truncation are not reported as answers | built (fake) | `tests/test_agent.py` |
-| `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. Not on pgvector, not on a real embedding model, no real corpus |
+| `retrieval/`: paragraph chunking, hash embedder, in-memory vector store with metadata filters, BM25, RRF, rerank hook, query rewrite | built (fake) | `tests/test_retrieval.py`. No real corpus; no ingestion script |
+| `retrieval/` real backends: `PgVectorStore` (pgvector, cosine, HNSW, JSON-containment filters) and `OllamaEmbedder` (local, loopback only, `nomic-embed-text`) | done | `tests/test_pgvector.py` (5 tests on the running Postgres, including identical ranking to the in-memory store), `tests/test_ollama.py` (6 unit, 1 live). Model name and dimension are in `Settings` |
+| Real-backend retrieval slice (Ollama + pgvector + BM25) | done, toy corpus | `tests/test_rag_real.py`: on 4 documents, the query "pod ran out of RAM and was terminated" (no shared word with any document) finds the OOMKilled chunk by vector and hybrid search while keyword search returns nothing. A demonstration, not an evaluation |
 | `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader | built (fake) | `tests/test_eval.py`. Runs on a 3-document toy corpus; **no retrieval comparison has been measured** |
 | `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
@@ -39,7 +41,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | **not created** | Needed for any real LLM call |
 | `kind` / `kubectl` | not installed | Needed for read-only cluster tools |
-| MCP server, LangGraph agent, Langfuse, pgvector store, Ollama embedder | not started | Dependencies or services not yet approved or wired |
+| MCP server, LangGraph agent, Langfuse | not started | Dependencies not yet approved |
 
 ## Next steps
 
@@ -52,8 +54,7 @@ Needs a human (blocks real results):
 
 Can be done without a human (next candidates):
 
-- pgvector store behind the same interface as `InMemoryVectorStore`, tested against the running Postgres.
-- Ollama embedder behind the `Embedder` Protocol (local only), with an opt-in live test.
+- Ingestion pipeline (documents to chunks to embeddings to pgvector), once a corpus is chosen.
 - `/v1/ask` endpoint that runs a `GuardedAgent`, with fakes in tests.
 - Conversation memory (summary of old turns), week 8.
 
@@ -65,7 +66,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 
 ## Open decisions
 
-- Embeddings: local `nomic-embed-text` first; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.
+- Embeddings: local `nomic-embed-text` is wired and works on English toy text; compare with a hosted model in the week 5 retrieval eval. Chinese-language support is undecided and untested.
 - Whether to add a Langfuse cloud account (week 10) or self-host.
 - Which public postmortems and docs to ingest, after checking each license (week 3).
 
@@ -76,7 +77,9 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 - Injection and PII checks are regex heuristics; the four known evasions in `tests/data/injection_cases.jsonl` are asserted as misses so a future improvement shows up as a deliberate test change.
 - `HashEmbedder` is lexical, so vector search and BM25 are correlated in tests; the hybrid-vs-keyword question can only be answered with a real embedding model and a real corpus.
 - `fastapi.testclient` prints a deprecation warning about `httpx` vs `httpx2`; harmless for now, revisit when upgrading dependencies.
-- Embedding model name and dimension must live in config; changing models means re-embedding and resizing the pgvector column.
+- Changing the embedding model means re-embedding and recreating the pgvector table (dimension is fixed when the table is created).
+- `PgVectorStore` opens a connection per call; fine for now, switch to a pool before the week 10 load test.
+- The in-repo retrieval tests use 3 to 4 documents; they show the wiring works, not how well retrieval performs.
 
 ## Session log
 
@@ -84,6 +87,7 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 |---|---|
 | 2026-11-27 | Created the repo, plan, tech stack and resource checklist; enabled secret scanning; chose local embeddings and smoke-tested them; built the week 1 API skeleton with tests and CI (green). |
 | 2026-11-27 | Wrote the target architecture ([architecture.md](architecture.md)). Built, test-first and on fakes, the parts that need no key, corpus or new dependency: `llm/`, `tools/`, `agent/`, `retrieval/`, `eval/`, `guardrails/`, `observability/` and an end-to-end test through all layers; 100 tests pass locally with the integration flag. Removed the first tool loop once `LoopAgent` covered it. Real API calls, real retrieval numbers and MCP/LangGraph/Langfuse remain blocked on human steps (see Next steps). |
+| 2026-11-27 | Added `PgVectorStore` and `OllamaEmbedder` and verified both against the running Postgres and Ollama, plus a real-backend retrieval test on 4 toy documents; 115 tests pass with all flags. Checked CI: green on every pushed commit up to `056ebf1`; later code is unpushed. |
 
 ## How to update
 
