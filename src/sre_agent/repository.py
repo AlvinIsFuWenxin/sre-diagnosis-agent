@@ -61,7 +61,9 @@ class MemoryIncidentRepo:
     async def create(self, title: str, description: str) -> Incident:
         self.create_calls += 1
         inc = Incident(
-            id=len(self.rows) + 1, title=title, description=description,
+            id=len(self.rows) + 1,
+            title=title,
+            description=description,
             created_at=datetime.now(UTC),
         )
         self.rows[inc.id] = inc

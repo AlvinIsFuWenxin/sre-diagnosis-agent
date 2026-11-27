@@ -1,4 +1,5 @@
 """Needs `docker compose up -d`. Run: SRE_AGENT_INTEGRATION=1 uv run pytest -m integration"""
+
 import os
 import uuid
 
@@ -9,7 +10,9 @@ from sre_agent.main import create_app
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(not os.getenv("SRE_AGENT_INTEGRATION"), reason="set SRE_AGENT_INTEGRATION=1"),
+    pytest.mark.skipif(
+        not os.getenv("SRE_AGENT_INTEGRATION"), reason="set SRE_AGENT_INTEGRATION=1"
+    ),
 ]
 
 
