@@ -41,7 +41,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
 | Architecture docs | done | `docs/architecture.md` (layers, component relationships, request path) and `docs/assets/architecture.html`, brought up to date on 2026-11-27 |
-| CI | done | GitHub Actions run 45955556534 on `7a35a32` succeeded (2026-11-27): `ruff check` clean, 131 passed, 3 skipped (the Ollama tests, which CI cannot run). Earlier pushed commits were green too |
+| CI | done | GitHub Actions run 45962281062 on `c278d54` succeeded (2026-11-27): `ruff check` clean, 144 passed, 5 skipped (the Ollama tests, which CI cannot run). Every pushed commit so far was green |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
