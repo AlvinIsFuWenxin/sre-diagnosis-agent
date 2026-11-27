@@ -72,4 +72,6 @@ All **drafts, `reviewed: false`**, written by the assistant from page headings a
 | `examples/golden_prometheus_retrieval.draft.jsonl` | 18 (12 own wording, 6 paraphrased) | `chunks_sre_docs` with `--filter domain=prometheus` |
 | `examples/golden_k8s_zh_retrieval.draft.jsonl` | 15 (12 own wording, 3 paraphrased), in Chinese | `chunks_k8s_zh_debug` |
 
+`examples/unanswerable_sre.draft.jsonl` holds 12 questions the corpus cannot answer (empty `relevant`), used by `score_gap`.
+
 The two English files can be passed together to `eval_cli --golden` to test retrieval across both domains without a filter. The older `examples/golden_retrieval.jsonl` and `golden_agent.jsonl` belong to the six sample runbooks in `examples/runbooks/`, which are original text written for this project.

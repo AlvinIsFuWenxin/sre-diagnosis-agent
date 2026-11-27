@@ -25,7 +25,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 163 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 158 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 151 passed, 12 skipped; `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
+| Tests and lint | done | 170 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 165 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 158 passed, 12 skipped (CI has no `corpus/` checkout, so it should show one more skipped, 164 and 6; to be confirmed after the next push); `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
 | `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
@@ -87,6 +87,31 @@ What it shows, with the same caveat that a few questions separate the modes:
 
 **Tried and reverted:** dropping common English words (how, do, I, the) from keyword queries. It did not help: keyword hit@1 fell from 24 to 21 of 42 (hit@3 rose from 31 to 33), hybrid hit@1 from 30 to 29, vector unchanged. A mixed result within noise, with the top rank slightly worse, so the change and its test were removed.
 
+### Can retrieval scores tell answerable from unanswerable questions?
+
+Command: `uv run python -m sre_agent.score_gap --table chunks_sre_docs --answerable <golden files> --unanswerable examples/unanswerable_sre.draft.jsonl`. 42 answerable questions (the two English draft sets) against 12 unanswerable ones in `examples/unanswerable_sre.draft.jsonl` (3 off-topic, 9 adjacent: real SRE topics the corpus does not cover, such as Ingress TLS, etcd backup, Alertmanager routing, kubeadm upgrade). Draft, unreviewed.
+
+| Score of the best result | Answerable (min / median / max) | Unanswerable | AUC | Best single threshold |
+|---|---|---|---|---|
+| vector cosine | 0.60 / 0.78 / 0.89 | 0.44 / 0.62 / 0.75 | 0.90 | 0.67: keeps 88% of answerable, rejects 83% of unanswerable |
+| keyword BM25 | 7.9 / 19.4 / 28.8 | 6.7 / 14.1 / 23.3 | 0.75 | 14.1: keeps 90%, rejects 58% |
+
+The vector score separates the two groups reasonably well, the keyword score much less. Limits: the threshold was picked on the same data it is scored on, so 88% and 83% are optimistic; 12 unanswerable questions is few; the cosine scale belongs to `nomic-embed-text` and must be recalibrated for any other embedding model. The adjacent questions are the hard ones: "upgrade a cluster with kubeadm" scored 0.75 and "Alertmanager routing" 0.72, higher than some answerable questions, because the corpus is about nearby topics. A threshold is therefore a coarse first filter, not a guarantee.
+
+The mechanism exists but is **off by default**: `HybridRetriever(..., min_vector_score=...)` returns no results when even the best vector hit is below the value (vector and hybrid search; keyword-only search is not gated).
+
+### Agent with and without the relevance gate (9 probe questions, qualitative)
+
+Real agent on the shared table, citations required; gate `min_vector_score=0.67`, the threshold from the score-gap run. 3 answerable, 1 off-topic, 5 adjacent unanswerable questions. Not a scored benchmark.
+
+| Group | Gate off | Gate 0.67 |
+|---|---|---|
+| Answerable (3) | 2 answered; 1 declined because the answer carried no citation | 3 answered, but for "how do I get a shell in a running container" the gate removed the evidence (its best score is below 0.67), so the answer was general knowledge, not from the docs |
+| Off-topic (1, "capital of France") | answered from memory, no tool called | same: the gate is never reached because the agent did not search |
+| Adjacent, unanswerable (5) | 2 answered from loosely related pages (an etcd backup procedure stated confidently, a kubeadm answer with a caveat); 3 declined, only because the answer happened to lack a citation | search returned no results for 4 of 5, which is the intended effect; the fifth (Alertmanager routing, score 0.72) passed the gate and was declined for lacking a citation |
+
+What the gate changes and what it does not: it turns "weakly related evidence" into "no evidence" for most unanswerable questions, at the cost of occasionally dropping an answerable one (1 of 3 here). It does **not** make the agent refuse: after "no results" the agent said it found no documentation and then gave general steps from memory in 3 of the 4 cases, and in the CronJob case gave steps with no admission at all. A no-evidence policy is still needed; the options are to refuse, to answer with an explicit "not from the documentation" label, or to leave it as is. That is a product decision.
+
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
 Command: `uv run python -m sre_agent.local_eval --prompt <name>`; citations required by `GuardedAgent`; exact tool selection was 8 of 8 in every run.
@@ -123,7 +148,7 @@ Needs a human:
 
 Can be done without a human (next candidates):
 
-- A relevance threshold or no-evidence policy: search always returns the top results even when they are off topic, and an answer that used no tool at all passes the guard. Needs a decision on what the agent should do (refuse, say it cannot answer, or answer from memory with a label) and the score distribution of answerable versus unanswerable questions; the agent should not be tuned further on the 8-question sample.
+- A no-evidence policy (decision needed, data in Local measurements): the relevance gate exists and is off by default, but after "no results" the agent still answers from memory, and an answer that used no tool at all (the off-topic probe) passes the guard. Decide whether to refuse, to answer with an explicit label, or to leave it, and whether to turn the gate on and at what threshold (0.67 is calibrated only on 42 plus 12 draft questions and only for `nomic-embed-text`). Do not tune the agent further on these small samples.
 - Wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
