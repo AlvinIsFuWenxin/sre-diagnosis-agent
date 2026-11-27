@@ -49,7 +49,7 @@ Rule: no employer data, no real production logs, no customer data, even redacted
 
 ### Corpus comparison (checked 2026-11-27)
 
-Licenses are as declared in each repository (GitHub API plus the LICENSE file where it was ambiguous); sizes are markdown only, measured with the GitHub trees API. Nothing has been downloaded yet. Not checked: per-file third-party notices inside the docs, and the Google SRE books (not on GitHub; do not assume they are usable).
+Licenses are as declared in each repository (GitHub API plus the LICENSE file where it was ambiguous); sizes are markdown only, measured with the GitHub trees API. The Kubernetes debug and pods subset was fetched afterwards (see [corpus.md](corpus.md)). Not checked: per-file third-party notices inside the docs, and the Google SRE books (not on GitHub; do not assume they are usable).
 
 | Candidate | License | Volume | Content | Fit | Risks |
 |---|---|---|---|---|---|

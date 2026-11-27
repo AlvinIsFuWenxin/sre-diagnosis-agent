@@ -25,7 +25,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 |---|---|---|
 | Repo and license | done | MIT, public on GitHub |
 | API skeleton (FastAPI, Postgres pool, Redis cache, idempotency keys) | done | `src/sre_agent/` |
-| Tests and lint | done | 149 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 144 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 138 passed, 11 skipped; `ruff check` clean |
+| Tests and lint | done | 157 passed with `SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1`; CI's flag only: 152 passed, 5 skipped (the Ollama tests); plain `uv run pytest`: 146 passed, 11 skipped; `ruff check` clean (the integration runs used our own Postgres and Redis containers, see Known issues) |
 | `llm/`: client Protocol, `FakeLLM`, usage log, schema-validated output with one retry (the retry message carries the JSON schema) | done | `tests/test_llm.py`, `tests/test_structured.py` |
 | `OllamaLLM`: `LLMClient` on a local Ollama server (translates text, tool_use and tool_result blocks, loopback only, temperature 0) | done | `tests/test_ollama_llm.py`: 8 unit tests plus 2 live tests on the real model: it chooses a tool and answers from the result, and it repairs its own schema violation after feedback. No Anthropic adapter (not needed for local testing) |
 | `tools/`: registry with pydantic validation, `query_metrics` and `lookup_docs` (mock data), `search_docs` over a retriever, `writes` flag | built (fake) | `tests/test_tools.py`, `tests/test_e2e.py` |
@@ -37,11 +37,12 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | `retrieval/` real backends: `PgVectorStore` (pgvector, cosine, HNSW, JSON-containment filters) and `OllamaEmbedder` (local, loopback only, `nomic-embed-text`) | done | `tests/test_pgvector.py` (5 tests on the running Postgres, including identical ranking to the in-memory store), `tests/test_ollama.py` (6 unit, 1 live). Model name and dimension are in `Settings` |
 | Real-backend retrieval slice (Ollama + pgvector + BM25) | done, toy corpus | `tests/test_rag_real.py`: on 4 documents, the query "pod ran out of RAM and was terminated" (no shared word with any document) finds the OOMKilled chunk by vector and hybrid search while keyword search returns nothing. A demonstration, not an evaluation |
 | `eval/`: hit@k, MRR, mode comparison table, JSONL golden-set loader; agent harness (`evaluate_agent`: status rate, exact tool-selection accuracy, failing case ids, total tokens; JSONL case loader) | built (fake) | `tests/test_eval.py`, `tests/test_agent_eval.py`. Small author-written sets only (see Local measurements), so no claim about which retrieval mode is better; no LLM-as-judge, Ragas or DeepEval yet (dependencies not approved) |
-| `guardrails/`: injection heuristics, PII redaction, citation check, write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
+| `guardrails/`: injection heuristics, PII redaction, citation check (accepts path-style ids since 2026-11-27, see Local measurements), write-tool approval, `GuardedAgent` wrapper, `ScreenedTools` (withholds tool output that looks like an injection) | built (fake) | `tests/test_guardrails.py`, `tests/test_guarded_agent.py`, `tests/test_screen.py`. Heuristic baseline on my own 26-case set (`tests/data/injection_cases.jsonl`): 12 of 12 attacks flagged, 0 of 10 benign flagged, 4 known evasions (typo obfuscation, French, base64, paraphrase) slip through on purpose |
 | `observability/`: in-memory tracer, traced LLM, tools and retriever | built (fake) | `tests/test_observability.py`. No Langfuse export |
 | End to end through every layer (guardrails, agent, tools, retrieval, tracing) | built (fake) | `tests/test_e2e.py`, scripted fake LLM |
 | Architecture docs | done | `docs/architecture.md` (layers, component relationships, request path) and `docs/assets/architecture.html`, brought up to date on 2026-11-27 |
 | CI | done | GitHub Actions run 45962281062 on `c278d54` succeeded (2026-11-27): `ruff check` clean, 144 passed, 5 skipped (the Ollama tests, which CI cannot run). Every pushed commit so far was green |
+| Real corpus | done, labels unreviewed | Kubernetes debug and pods docs: 44 pages, 727 chunks, ingested into pgvector with local embeddings; manifest in [corpus.md](corpus.md); fetch script `scripts/fetch_k8s_corpus.sh` (pinned commit, CC BY 4.0). Hugo loader `load_hugo_documents` strips front matter and shortcodes and keeps a citable URL per page (`tests/test_hugo.py`). Retrieval comparison script `eval_cli`; draft golden set of 24 questions awaits a human review |
 | Local services | working | `docker compose up -d` gives pgvector/pg16 and Redis, loopback only |
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
@@ -50,33 +51,62 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 
 ## Local measurements (2026-11-27)
 
-Command: `uv run python -m sre_agent.local_eval [--prompt baseline|explicit-citations]`. Model `qwen2.5:7b-instruct` at temperature 0, embeddings `nomic-embed-text`, pgvector, one run per setting; the `explicit-citations` run was repeated after the prompt became the default and gave identical per-case status and token counts. Data: 6 sample runbooks I wrote in `examples/runbooks/` (6 chunks), 12 retrieval questions and 8 agent questions in `examples/golden_*.jsonl`, also written by me.
+All with `qwen2.5:7b-instruct` at temperature 0 and `nomic-embed-text` on pgvector, one run per setting.
 
-**Retrieval**, 12 questions: vector, keyword and hybrid all score hit@1 = hit@3 = MRR = 0.92 (11 of 12). Each misses one question: vector misses r10, keyword and hybrid miss r8. With 6 chunks and one question of difference this says nothing about which mode is better.
+### Retrieval on the Kubernetes docs (draft golden set)
 
-**Agent**, 8 questions, citations required by `GuardedAgent`:
+Corpus: 44 pages, 727 chunks (manifest in [corpus.md](corpus.md)); ingest took 16 seconds. Questions: 24 in `examples/golden_k8s_retrieval.draft.jsonl`, **draft and unreviewed**, written by the assistant (16 use the pages' own wording, 8 are paraphrases). Command: `uv run python -m sre_agent.eval_cli ...` (see corpus.md).
 
-| Prompt | Status as expected | Exact tool selection | Total tokens |
-|---|---|---|---|
-| `baseline` (cite as `[doc#index]`) | 4 of 8 | 8 of 8 | 7542 |
-| `explicit-citations` (format spelled out with an example) | 8 of 8 | 8 of 8 | 7727 (+2.5%) |
+| Mode | hit@1 | hit@3 | hit@5 | MRR at k=5 |
+|---|---|---|---|---|
+| vector | 0.83 (20/24) | 0.88 | 0.88 | 0.85 |
+| keyword (BM25) | 0.67 (16/24) | 0.83 | 0.96 | 0.79 |
+| hybrid (RRF) | 0.79 (19/24) | 0.88 | 0.92 | 0.84 |
 
-With the baseline prompt the model answered the four documentation questions correctly but did not cite, so they were declined; spelling out the format fixed all four. A retrieval question takes 10 to 19 seconds on this machine, a metrics-only question about 2 seconds.
+At k=1 by question type: exact wording (16 questions) vector 15, keyword 12, hybrid 15; paraphrase (8 questions) vector 5, keyword 4, hybrid 4.
 
-Two defects found by this run and fixed with tests first: the retry message after a schema violation now includes the JSON schema (without it the model repeated its mistake), and `GuardedAgent` no longer demands citations when nothing was retrieved.
+How to read it: one question is 4.2 points, the labels are unreviewed, and the modes differ by one to four questions, so **there is no clear winner**. What the data does show: keyword search is weakest on paraphrases and at the top of the list but has the best recall at depth (23 of 24 by k=5); hybrid did not beat vector at k=1. Misses cluster around three things: near-duplicate pages (`pod-condition` ranked above `pod-lifecycle` for "Pod phases"), negation (the question about "non-secret settings" returned the Secret page, for vector and hybrid), and short index pages. Some misses may be label ambiguity rather than retrieval errors, which is what the review should settle.
+
+### Agent on the sample runbooks (6 chunks, 8 questions)
+
+Command: `uv run python -m sre_agent.local_eval --prompt <name>`; citations required by `GuardedAgent`; exact tool selection was 8 of 8 in every run.
+
+| Prompt | Status as expected | Total tokens |
+|---|---|---|
+| `baseline` (cite as `[doc#index]`) | 4 of 8 | 7542 |
+| `v1-explicit-citations` (format spelled out, example id) | 8 of 8 | 7727 (a repeat run was identical) |
+| `current`, first wording | 7 of 8 (`a7` uncited) | 7952 |
+| `current`, final wording | 7 of 8 (`a1` declined) | 8121 |
+
+Each wording fails a different one or two cases. At this sample size the differences between prompt wordings are **noise**, so the earlier 4-to-8 improvement should not be read as a proven effect, and further tuning on these 8 questions would only overfit them. A larger agent golden set is needed to tune prompts.
+
+### Agent on the real corpus (4 probe questions, qualitative)
+
+Not scored. It found real problems:
+
+- **The citation check was silently disabled for real document ids.** The citation pattern did not accept `/`, so with path-style ids no retrieved id was recognised and the check was skipped; ungrounded answers passed as `answered`. Fixed with tests first (a shared pattern, and a test that an invented path-style id is declined).
+- The example id in the prompt (`oomkilled#0`) was copied into an answer about Prometheus. The example is now a placeholder (`[path/to/page#0]`), and invented ids are caught by the fixed check.
+- With the first prompt the agent answered "how do I get a shell in a container" from memory without searching, and the guard let it through. The reworded prompt tells it not to answer from memory what a tool can look up, and it then searched.
+- Questions the corpus cannot answer (Prometheus alerting; a registry password) still got retrieved chunks, because search always returns the top results. Depending on the wording the agent either said the documents do not cover it or answered from loosely related pages. There is no relevance threshold yet.
+
+Older measurement for reference: on the 6-chunk sample, vector, keyword and hybrid all scored 0.92 and each missed one question, which says nothing about which is better.
 
 ## Next steps
 
 Needs a human:
 
-1. Approve the corpus (recommendation in [resources.md](resources.md)) and the download of the chosen paths (week 3). This is now the main blocker for meaningful numbers: the retrieval comparison needs far more than 6 chunks and a golden set not written by the corpus author.
-2. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
-3. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
-4. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
+1. Review `examples/golden_k8s_retrieval.draft.jsonl` (24 questions, `reviewed: false`): check each label, rewrite or drop doubtful questions, add questions the docs cannot answer. Until then no retrieval number is a result.
+2. Decide how the stack should run: the project's own Postgres and Redis containers were stopped and another project's database now owns port 5432 (see Known issues). Either keep the alternate containers on 55432 and 56379, or move the compose file to different ports.
+3. Approve new third-party dependencies, one by one: `langgraph`, `mcp`, `langfuse`, and later `anthropic` if a hosted-model comparison is wanted. None is installed.
+4. Install `kind` and `kubectl` (week 6) before any real cluster tool is written.
+5. Optional: create a separate Anthropic API key with a monthly spend limit, for comparing a hosted model against the local one.
 
 Can be done without a human (next candidates):
 
-- Nothing substantial is left that does not depend on the human steps above. One small candidate: wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
+- A relevance threshold or no-evidence policy: search always returns the top results even when they are off topic, and an answer that used no tool at all passes the guard. Needs a decision on what the agent should do (refuse, say it cannot answer, or answer from memory with a label) and the score distribution of answerable versus unanswerable questions; the agent should not be tuned further on the 8-question sample.
+- Chinese: change the keyword tokenizer so CJK text is searchable, then fetch the Chinese debug docs.
+- Prometheus docs as a second domain (comparison in [resources.md](resources.md)).
+- Wire `ConversationMemory` into `/v1/ask` with a session id stored in Redis.
 
 The week 2 acceptance (calls tools, retries on schema-invalid output) is met on the local model by the two live tests. If a key is created later: an `anthropic` adapter implementing `LLMClient` (parameters from the `claude-api` skill, not memory; a forced `tool_choice` is rejected on newer models, so steer with `auto`) and the same `local_eval` run for a cost and quality comparison.
 
@@ -93,6 +123,10 @@ Target layering and request path are in [architecture.md](architecture.md). Key 
 - Which public docs to ingest (week 3): compared in [resources.md](resources.md) (checked 2026-11-27). Recommendation, awaiting approval to download: Kubernetes debug and pods docs (CC BY 4.0, 44 files) pinned to a commit, then the Chinese debug docs and the Prometheus docs. Postmortem lists have no declared license, so only links plus own summaries.
 
 ## Known issues
+
+- **Port 5432 belongs to another project right now.** During this work the project's `docker compose` containers were stopped and `senior-canteen-web-db` (another project) started on 5432. The default settings point at 127.0.0.1:5432, so a plain run would hit that database; it refused the connection (wrong password) and nothing was written. To keep working, two containers of this project were started: `sre-agent-pg-alt` (127.0.0.1:55432, volume `sre_agent_pg_alt`, holds the table `chunks_k8s_debug`) and `sre-agent-redis-alt` (127.0.0.1:56379). Use `SRE_AGENT_DATABASE_URL=postgresql://sre_agent:sre_agent@127.0.0.1:55432/sre_agent` and `SRE_AGENT_REDIS_URL=redis://127.0.0.1:56379/0` with the integration tests and scripts.
+- Retrieval chunking parameters must be identical in `ingest_cli` and `eval_cli` (both use the defaults), because the keyword index is rebuilt from the files.
+- Chunk ids are long paths (`concepts/workloads/pods/probes#1`); the model sometimes cites none or a shortened form.
 
 - The new component diagram in `architecture.md` (Mermaid) has not been rendered on GitHub yet, and `architecture.html` was only checked for valid XML and estimated text overflow, not looked at in a browser.
 

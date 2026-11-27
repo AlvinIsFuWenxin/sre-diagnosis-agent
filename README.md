@@ -2,7 +2,7 @@
 
 An open-source learning project: a conversational **SRE diagnosis agent** (runbook lookup and read-only incident triage) built on public data (Kubernetes docs, public postmortems). The goal is to practice and document the full production stack of an AI agent: RAG, tool calling, orchestration, evaluation, guardrails and observability.
 
-> Status: **early, runs end to end on local components**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys); an agent with tool calling, step and token budgets, conversation memory and a `POST /v1/ask` endpoint; hybrid retrieval (BM25 + vectors + RRF) on pgvector with local Ollama embeddings; retrieval and agent evaluation harnesses; regex guardrails; an in-memory tracer. The agent has been run against a local Ollama chat model (no paid API) and measured on a tiny, author-written sample (see [docs/progress.md](docs/progress.md)), so there are no benchmark claims. Not done: a real corpus, LangGraph, MCP, Langfuse, a hosted-model adapter. `/v1/ask` returns 503 until an agent is wired in.
+> Status: **early, runs end to end on local components**. Exists: a FastAPI incident-notes API (Postgres, Redis caching, idempotency keys); an agent with tool calling, step and token budgets, conversation memory and a `POST /v1/ask` endpoint; hybrid retrieval (BM25 + vectors + RRF) on pgvector with local Ollama embeddings; retrieval and agent evaluation harnesses; regex guardrails; an in-memory tracer. The agent has been run against a local Ollama chat model (no paid API) and measured on a tiny, author-written sample (see [docs/progress.md](docs/progress.md)), so there are no benchmark claims. A first real corpus (44 Kubernetes doc pages, CC BY 4.0) is ingested; its golden set is a draft awaiting human review. Not done: LangGraph, MCP, Langfuse, a hosted-model adapter. `/v1/ask` returns 503 until an agent is wired in.
 
 ## Scope (target)
 
@@ -34,6 +34,7 @@ SRE_AGENT_INTEGRATION=1 uv run pytest   # also runs tests against real Postgres/
 SRE_AGENT_INTEGRATION=1 SRE_AGENT_OLLAMA=1 uv run pytest   # plus live tests on a local Ollama model
 uv run python -m sre_agent.local_eval   # measure retrieval and the agent on examples/ (needs Ollama and Postgres)
 uv run python -m sre_agent.ingest_cli <dir>   # embed .md/.txt files into pgvector
+./scripts/fetch_k8s_corpus.sh                 # fetch the pinned Kubernetes docs subset (see docs/corpus.md for ingest and eval)
 uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 ```
 
@@ -42,6 +43,7 @@ uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 - [docs/tech-stack.md](docs/tech-stack.md): the common skill stack for AI agent engineer roles, and how this project covers it.
 - [docs/architecture.md](docs/architecture.md): layers, component relationships and the request path, with what is built versus planned.
 - [docs/progress.md](docs/progress.md): current status with evidence, local measurements, next steps.
+- [docs/corpus.md](docs/corpus.md): the ingested corpus (source, pinned commit, license, attribution) and how to rebuild it.
 - [docs/study-plan.md](docs/study-plan.md): the 12-week plan with acceptance criteria.
 - [docs/resources.md](docs/resources.md): accounts, local environment, data sources and budget checklist.
 
