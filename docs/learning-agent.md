@@ -1,6 +1,6 @@
 # Learning agent: voice, Feynman tutoring and topic packs
 
-Design notes from 2026-11-27, updated 2026-11-28. **Built so far: the voice loop (section 1) and topic configuration (section 4).** Not built: the Feynman tutor itself, the AI infrastructure pack and a mock interview mode. It records what exists, what is needed and what is not known yet.
+Design notes from 2026-11-27, updated 2026-11-28. **Built so far: the voice loop (section 1), topic configuration (section 4) and the text Feynman tutor (section 2).** Not built: the AI infrastructure pack and a mock interview mode. It records what exists, what is needed and what is not known yet.
 
 ## The idea
 
@@ -32,6 +32,8 @@ End-to-end speech-to-speech models are not recommended here: they would bypass t
 **Latency is the main risk.** A question that needs retrieval takes 5 to 20 seconds on this machine. In speech that feels broken. Mitigations to try, in order: push-to-talk instead of open microphone, a short spoken acknowledgement while the answer is computed, sending the answer to speech sentence by sentence, and a smaller model for the dialogue part while retrieval runs behind it.
 
 ## 2. Feynman teaching: a loop, not a model
+
+**Status (2026-11-28): built as `sre_agent/tutor/`, `POST /v1/teach`, `tutor_cli` and `voice_cli --mode teach`.** The open question below was measured: the local 7B model gets 7 of 12 verdicts right on a small explanation set, never passed a wrong explanation as good, but called only 2 of 4 wrong ones wrong, and at first praised a false claim until each praised point was checked against the sources. Details in [progress.md](progress.md).
 
 ```
 choose a concept -> learner explains in own words -> tutor compares with retrieved sources

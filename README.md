@@ -37,6 +37,7 @@ uv run python -m sre_agent.local_eval   # measure retrieval and the agent on exa
 uv run python -m sre_agent.ingest_cli <dir>   # embed .md/.txt files into pgvector
 ./scripts/fetch_k8s_corpus.sh                 # fetch the pinned Kubernetes docs subset (also ./scripts/fetch_prometheus_corpus.sh)
 uv sync --extra voice && uv run --extra voice python -m sre_agent.voice_cli   # talk to the agent (push to talk; start the API first)
+uv run python -m sre_agent.tutor_cli --learner you   # practise a concept with the Feynman tutor (start the API first)
 uv run python -m sre_agent.eval_cli --table T --golden examples/<file>.jsonl   # compare retrieval modes on an ingested table (docs/corpus.md has the full recipe)
 uv run uvicorn sre_agent.main:app       # API on http://127.0.0.1:8000/docs
 SRE_AGENT_AGENT_TABLE=chunks_sre_docs uv run uvicorn sre_agent.main:app   # also builds the agent, so POST /v1/ask answers (needs Ollama and an ingested table, see docs/corpus.md)
