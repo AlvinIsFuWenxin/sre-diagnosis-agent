@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     # Changing the model means re-embedding and resizing the pgvector column.
     ollama_url: str = "http://127.0.0.1:11434"
     llm_model: str = "qwen2.5:7b-instruct"  # local chat model served by Ollama
+    llm_num_ctx: int = (
+        8192  # context window asked of Ollama; its default (32k) holds a lot of memory
+    )
+    max_concurrent_requests: int = 2  # LLM-bound requests running at once; the rest wait in line
     embedding_model: str = "nomic-embed-text"
     embedding_dim: int = 768
     table_suffix: str = (

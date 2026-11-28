@@ -108,3 +108,15 @@ def test_a_bad_ungrounded_value_is_rejected(tmp_path):
 
 def test_the_shipped_topics_label_instead_of_refusing():
     assert load_topic("sre").ungrounded == "label" and load_topic("agent").ungrounded == "label"
+
+
+def test_the_relevance_gate_can_differ_per_embedding_model(tmp_path):
+    (tmp_path / "g.toml").write_text(
+        'name = "g"\ntitle = "G"\ntable = "x"\nmin_vector_score = 0.67\n[gates]\nbge-m3 = 0.58\n'
+    )
+
+    topic = load_topic("g", tmp_path)
+
+    assert topic.gate_for("bge-m3") == 0.58
+    assert topic.gate_for("nomic-embed-text") == 0.67  # falls back to the plain value
+    assert load_topic("sre").gate_for("bge-m3") != load_topic("sre").gate_for("nomic-embed-text")

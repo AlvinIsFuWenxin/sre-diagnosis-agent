@@ -33,7 +33,12 @@ class Topic:
     ungrounded: str = (
         "refuse"  # refuse: say "can't find"; label: answer and mark it as the model's own
     )
+    gates: tuple[tuple[str, float], ...] = ()  # relevance gate per embedding model
     concepts: tuple[str, ...] = ()  # suggested things to practise in the Feynman mode
+
+    def gate_for(self, model: str) -> float | None:
+        """The relevance gate calibrated for this embedding model, else the plain one."""
+        return dict(self.gates).get(model, self.min_vector_score)
 
 
 def _path(name: str, root: Path) -> Path:
@@ -69,6 +74,7 @@ def load_topic(name: str, root: Path | None = None) -> Topic:
         about_zh=data.get("about_zh", ""),
         concepts=tuple(data.get("concepts", ())),
         ungrounded=data.get("ungrounded", "refuse"),
+        gates=tuple((k, float(v)) for k, v in data.get("gates", {}).items()),
     )
 
 

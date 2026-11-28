@@ -86,3 +86,40 @@ def test_failed_create_releases_key(parts):
         r = c.post("/v1/incidents", json={"title": "a"}, headers={"Idempotency-Key": "k4"})
     assert r.status_code == 500
     assert "idem:k4" not in cache.data
+
+
+def test_llm_bound_requests_never_run_more_than_the_configured_number_at_once():
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sre_agent.agent import AgentResult
+    from sre_agent.config import Settings
+
+    state = {"now": 0, "peak": 0}
+    lock = threading.Lock()
+
+    class Slow:
+        def run(self, question, history=None):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.15)
+            with lock:
+                state["now"] -= 1
+            return AgentResult("ok", "answered")
+
+    api = create_app(
+        Settings(agent_table="x", max_concurrent_requests=2),
+        repo=MemoryIncidentRepo(),
+        cache=MemoryCache(),
+        agent=Slow(),
+    )
+    with TestClient(api) as c, ThreadPoolExecutor(8) as pool:
+        codes = list(
+            pool.map(
+                lambda _: c.post("/v1/ask", json={"question": "hello there"}).status_code, range(8)
+            )
+        )
+
+    assert codes == [200] * 8 and state["peak"] == 2

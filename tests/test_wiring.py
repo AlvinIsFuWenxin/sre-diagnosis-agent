@@ -244,3 +244,19 @@ def test_the_table_name_follows_the_topic_and_the_suffix_for_a_second_embedding_
     assert (
         table_for(Settings(table_suffix="", agent_table="chunks_x"), agent) == "chunks_agent_self"
     )
+
+
+def test_the_local_chat_model_gets_a_bounded_context_so_it_does_not_hold_32k_tokens_of_memory():
+    from sre_agent.wiring import local_llm
+
+    calls = []
+
+    def post(url, body):
+        calls.append(body)
+        return {"message": {"role": "assistant", "content": "hi"}, "done_reason": "stop"}
+
+    local_llm(Settings(llm_num_ctx=4096), post=post).complete(
+        [{"role": "user", "content": "hello"}]
+    )
+
+    assert calls[0]["options"]["num_ctx"] == 4096 and calls[0]["options"]["temperature"] == 0

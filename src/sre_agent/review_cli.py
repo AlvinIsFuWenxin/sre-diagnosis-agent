@@ -11,8 +11,8 @@ from pathlib import Path
 
 from sre_agent.config import Settings
 from sre_agent.interactions import InteractionLog
-from sre_agent.llm import OllamaLLM
 from sre_agent.reviewer import Reviewer, build_report
+from sre_agent.wiring import local_llm
 
 
 def main(argv: list[str] | None = None, *, llm=None) -> None:
@@ -27,9 +27,7 @@ def main(argv: list[str] | None = None, *, llm=None) -> None:
     args = parser.parse_args(argv)
 
     log = InteractionLog(args.dir / args.file)
-    reviewer = Reviewer(
-        llm or OllamaLLM(cfg.llm_model, cfg.ollama_url), log, args.dir / "reviews.jsonl"
-    )
+    reviewer = Reviewer(llm or local_llm(cfg), log, args.dir / "reviews.jsonl")
     report = args.dir / "review-report.md"
     while True:
         done = reviewer.review_new(args.limit)

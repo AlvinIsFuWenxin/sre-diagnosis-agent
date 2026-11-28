@@ -181,6 +181,26 @@ The user asked for a way to evaluate and record answers, with a side agent that 
 
 The user reported three things from the chat page. (1) In Feynman mode a repeated question was judged as if it were an explanation, and the judge praised steps that the tutor itself had said earlier: a question or a repeat while waiting for an explanation is now answered (or asked again) instead of judged; a long statement that contains a question word is still judged. (2) No thumbs and no source tags: the browser was showing a cached old page; the page is now sent with `no-store`. (3) The voice button never worked: it needed a tick box and Chrome's speech service (sent to Google, likely unreachable from this network). Replaced by local recording in the browser and `POST /v1/transcribe` (faster-whisper, 6 tests, checked with generated speech in webm/opus). The real microphone path in a browser is still unchecked.
 
+### Embedding model: nomic-embed-text vs bge-m3 (2026-11-28, measured, not switched)
+
+The user's main language is Chinese, and the same question scored 0.795 in English and 0.53 in Chinese on `nomic-embed-text`. Built a parallel set of tables with `bge-m3` (1024 dimensions, local through Ollama; `scripts/ingest_all.sh _bge bge-m3 1024`, setting `SRE_AGENT_TABLE_SUFFIX=_bge`) and kept the old tables, so switching back is a settings change. Results:
+
+| Measurement | nomic-embed-text | bge-m3 |
+|---|---|---|
+| Score separation, Chinese questions (15 answerable, 12 unanswerable) | AUC 0.66; best gate keeps 60% of answerable, rejects 83% of unanswerable | **AUC 0.88**; gate 0.61 keeps 93%, rejects 75% |
+| Score separation, English questions (42 answerable, 12 unanswerable) | **AUC 0.90**; gate 0.67 keeps 88%, rejects 83% | AUC 0.83; gate 0.65 keeps 67%, rejects 92% |
+| English retrieval, 24 questions, hybrid hit@1 / hit@3 / hit@5 | **0.79 / 0.88 / 0.92** | 0.71 / 0.79 / 0.92 |
+| Chinese rollback question, top score and top page | 0.53, an unrelated page | **0.63, `deployment#39`** |
+| "Open a shell in a running container" in Chinese | 0.545 | **0.678, the right page** |
+| Self-teaching topic, scores of related vs unrelated questions | overlap (related 0.58 to 0.73, unrelated 0.43 to 0.65) | **clean split** (related at least 0.559, unrelated at most 0.519), gate 0.54 |
+| 17-question set, end to end (gate 0.61, before calibration) | 14 of 17 (gate 0.67) | 13 of 17 |
+
+Reading: bge-m3 clearly helps Chinese and slightly hurts English; the user is Chinese-first, so it is the likely choice. Gates are now configured per embedding model in each topic file (`[gates]`: sre 0.58, agent 0.54 for bge-m3). Not finished: the end-to-end runs at the calibrated gates were interrupted when the user asked to stop testing, so the 17-question and 14-question results at 0.58 and 0.54 are unknown, and `.env` still points at nomic. Chinese documents are also not in the searched table (the Chinese debug pages sit in `chunks_k8s_zh_debug`, which no topic reads); adding them to the bge table under distinct ids is a likely further gain.
+
+### Load and heat on the user's Mac (2026-11-28)
+
+The user's fans ran hard. Measured: `kernel_task` 92%, the Docker VM 8 GB, Ollama 8.8 GB with three models resident and a 32k context for the chat model, Langfuse's ClickHouse 60% CPU and 2.3 GB, the kind node 22%; my evaluations and the side reviewer were also calling the model. Redis is not a queue here (sessions, tutor progress, idempotency, cache): each request runs in a worker thread against one Ollama, which was unbounded. Changes: `max_concurrent_requests` (default 2; the rest wait) and `llm_num_ctx` (default 8192). A message queue such as Kafka would not cut the compute, only order it, and its own containers add load; it would only make sense with several consumers of one event stream. Everything was stopped at the user's request.
+
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
 Command: `uv run python -m sre_agent.local_eval --prompt <name>`; citations required by `GuardedAgent`; exact tool selection was 8 of 8 in every run.

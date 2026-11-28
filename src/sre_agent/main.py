@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import tempfile
@@ -17,7 +18,7 @@ from .cache import Cache, RedisCache
 from .config import Settings
 from .guardrails.checks import redact_pii
 from .interactions import InteractionLog
-from .llm import LLMClient, OllamaLLM
+from .llm import LLMClient
 from .models import (
     AskIn,
     AskOut,
@@ -33,7 +34,7 @@ from .repository import IncidentRepo, PgIncidentRepo
 from .sessions import SessionStore
 from .topics import TopicNotFound, list_topics
 from .tutor import ProgressStore, Tutor
-from .wiring import build_agent, build_tutor_factory
+from .wiring import build_agent, build_tutor_factory, local_llm
 
 PENDING = "pending"
 
@@ -75,6 +76,8 @@ def create_app(
     agents are built from topics/<name>.toml, the default topic at startup and others on first use.
     """
     cfg = settings or Settings()
+    # One local model serves everything: more than a few at once only adds heat and memory.
+    slots = asyncio.Semaphore(cfg.max_concurrent_requests)
     log = interactions or (
         InteractionLog(Path(cfg.log_dir) / "interactions.jsonl") if cfg.log_interactions else None
     )
@@ -105,7 +108,7 @@ def create_app(
         app.state.progress = SessionStore(app.state.cache, 365 * 86400, "progress")  # a year
         app.state.tutors = {}
         app.state.stt = _default_stt()
-        app.state.memory_llm = memory_llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
+        app.state.memory_llm = memory_llm or local_llm(cfg)
         yield
         if pool:
             await pool.close()
@@ -143,7 +146,8 @@ def create_app(
                 path.unlink(missing_ok=True)
 
         try:
-            return {"text": await run_in_threadpool(work)}
+            async with slots:
+                return {"text": await run_in_threadpool(work)}
         except ImportError:
             raise HTTPException(503, "speech library missing: uv sync --extra voice") from None
         except Exception as err:  # noqa: BLE001 - any decoder or model failure is reported as a 500
@@ -177,7 +181,8 @@ def create_app(
             new_state, reply = make(store).turn(state, learner, body.text)
             return new_state, reply, store.to_state(learner)
 
-        new_state, reply, new_progress = await run_in_threadpool(work)
+        async with slots:
+            new_state, reply, new_progress = await run_in_threadpool(work)
         await teach_sessions.save(f"{topic}:{body.session_id}", new_state)
         await progress.save(f"{topic}:{learner}", new_progress)
         iid = (
@@ -242,7 +247,8 @@ def create_app(
             return result, (memory.to_state() if memory else None)
 
         started = time.perf_counter()
-        r, new_state = await run_in_threadpool(work)
+        async with slots:
+            r, new_state = await run_in_threadpool(work)
         if skey and new_state is not None:
             await sessions.save(skey, new_state)
         iid = (

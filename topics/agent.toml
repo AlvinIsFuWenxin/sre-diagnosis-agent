@@ -22,3 +22,7 @@ no_evidence_message = "I can't find this in this project's own docs or code, so 
 no_evidence_message_zh = "我在这个项目自己的文档和代码里找不到这个问题的依据，所以不瞎猜。可以问问它的某个部分是怎么工作的，比如相关度闸门或安全护栏。"
 about = "I'm the SRE diagnosis agent, and in this topic I teach you how I work, using my own docs and source code as the only sources. I answer questions about my parts (retrieval, guards, tools, memory, tracing) with citations, and in the Feynman mode you explain a part in your own words and I tell you what you got right, what is missing and what is wrong."
 about_zh = "我是 SRE 诊断助手。在这个话题里，我只用自己的文档和源代码，给你讲我是怎么工作的：检索、护栏、工具、记忆、追踪等。你可以直接提问（回答带引用），也可以在费曼模式里用自己的话解释其中一个部分，我会对照源码告诉你哪些说对了、哪些漏了、哪些不对。"
+
+# Relevance gate per embedding model: bge-m3 scored related questions >= 0.559 and unrelated <= 0.519
+[gates]
+bge-m3 = 0.54

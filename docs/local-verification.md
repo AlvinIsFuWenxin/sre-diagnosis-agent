@@ -36,6 +36,10 @@ uv run python -m sre_agent.review_cli --watch 300 --limit 5   # keep watching, f
 
 Open the report to see where answers came from (docs, tools, the model's own knowledge), failures, your ratings and which documentation the judge thinks is missing. Treat the judge's per-answer opinions as leads to check, not as facts; the counts are exact.
 
+## When the Mac gets hot
+
+Stop what you are not using: `pkill -f review_cli` (side reviewer), `docker compose -f docker-compose.langfuse.yml --env-file .env.langfuse stop` (Langfuse, about 3.7 GB and a busy ClickHouse), `docker stop sre-agent-control-plane` (kind), `ollama stop qwen2.5:7b-instruct` (unload a model). At most `SRE_AGENT_MAX_CONCURRENT_REQUESTS` (2) model requests run at once and the context window is `SRE_AGENT_LLM_NUM_CTX` (8192). Everything started again with the commands below; data in the volumes is kept.
+
 ## Start, restart, stop
 
 ```

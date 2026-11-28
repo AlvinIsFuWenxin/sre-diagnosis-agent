@@ -21,6 +21,12 @@ LOOKUP_NUDGE = (
 )
 
 
+def local_llm(cfg: Settings, post=None) -> OllamaLLM:
+    """The local chat model with a bounded context window."""
+    extra = {"post": post} if post else {}
+    return OllamaLLM(cfg.llm_model, cfg.ollama_url, options={"num_ctx": cfg.llm_num_ctx}, **extra)
+
+
 def table_for(cfg: Settings, topic: Topic) -> str:
     # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only; the suffix applies to all.
     base = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
@@ -36,7 +42,7 @@ def build_retriever(cfg: Settings, topic: Topic, embedder=None) -> HybridRetriev
         embedder or OllamaEmbedder(cfg.ollama_url, cfg.embedding_model),
         store,
         BM25Index(store.chunks()),
-        min_vector_score=gate if gate is not None else topic.min_vector_score,
+        min_vector_score=gate if gate is not None else topic.gate_for(cfg.embedding_model),
     )
 
 
@@ -52,7 +58,7 @@ def build_tutor_factory(
     if not isinstance(topic, Topic):
         topic = load_topic(topic or cfg.topic)
     retriever = retriever or build_retriever(cfg, topic)
-    llm = llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
+    llm = llm or local_llm(cfg)
     return lambda progress: Tutor(
         llm,
         retriever,
@@ -89,7 +95,7 @@ def build_agent(
             secret_key=cfg.langfuse_secret_key,
             host=cfg.langfuse_host,
         )
-    llm = llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
+    llm = llm or local_llm(cfg)
     if tracer:
         llm, retriever = TracedLLM(llm, tracer), TracedRetriever(retriever, tracer)
     tools = default_registry(set(topic.tools) - {"search_docs"})
