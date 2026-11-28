@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     )
     topic: str = "sre"  # default topic: topics/<name>.toml
     session_ttl_seconds: int = 86400
+    # Langfuse tracing is on when a public key is set (needs `uv sync --extra langfuse`).
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = ""
     memory_summarize_after: int = 10  # turns kept verbatim before older ones are summarised
     memory_keep_last: int = 4
     # Overrides the topic's relevance gate (cosine score of the best vector hit); None keeps the topic's.

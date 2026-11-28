@@ -6,6 +6,7 @@ from sre_agent.agent import SYSTEM, AgentRunner, Budget, LoopAgent
 from sre_agent.config import Settings
 from sre_agent.guardrails import GuardedAgent, ScreenedTools
 from sre_agent.llm import LLMClient, OllamaLLM
+from sre_agent.observability import TracedAgent, TracedLLM, TracedRetriever, TracedTools
 from sre_agent.retrieval import BM25Index, HybridRetriever, OllamaEmbedder, PgVectorStore
 from sre_agent.tools import default_registry, search_docs_tool
 from sre_agent.topics import Topic, load_topic
@@ -54,6 +55,7 @@ def build_agent(
     llm: LLMClient | None = None,
     retriever: HybridRetriever | None = None,
     embedder=None,
+    tracer=None,
 ) -> AgentRunner:
     """Guards wrap the loop: injection and PII checks in, tool output screened, and out an answer
     must rest on a real tool result (else the topic's honest "can't find it") and cite what it
@@ -64,20 +66,32 @@ def build_agent(
     if not isinstance(topic, Topic):
         topic = load_topic(topic or cfg.topic)
     retriever = retriever or build_retriever(cfg, topic, embedder)
+    if tracer is None and cfg.langfuse_public_key:
+        from sre_agent.observability.langfuse import LangfuseTracer  # optional dependency
+
+        tracer = LangfuseTracer(
+            public_key=cfg.langfuse_public_key,
+            secret_key=cfg.langfuse_secret_key,
+            host=cfg.langfuse_host,
+        )
+    llm = llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
+    if tracer:
+        llm, retriever = TracedLLM(llm, tracer), TracedRetriever(retriever, tracer)
     tools = default_registry(set(topic.tools) - {"search_docs"})
     if "search_docs" in topic.tools:
         tools.register(search_docs_tool(retriever))
     loop = LoopAgent(
-        llm or OllamaLLM(cfg.llm_model, cfg.ollama_url),
-        ScreenedTools(tools),
+        llm,
+        ScreenedTools(TracedTools(tools, tracer) if tracer else tools),
         budget=Budget(max_steps=6, max_tokens=20_000),
         # Topic first, core rules last: a 7B model follows the last instructions most closely.
         system=f"{topic.prompt}\n\n{SYSTEM}" if topic.prompt else SYSTEM,
         nudge=LOOKUP_NUDGE,
     )
-    return GuardedAgent(
+    guarded = GuardedAgent(
         loop,
         require_citations=True,
         require_evidence=True,
         no_evidence_answer=topic.no_evidence_message,
     )
+    return TracedAgent(guarded, tracer) if tracer else guarded
