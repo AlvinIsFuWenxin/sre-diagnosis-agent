@@ -21,6 +21,12 @@ voice = [
     "socksio>=1.0.0",
     "sounddevice>=0.5.6",
 ]
+mcp = [
+    "mcp>=2.3.0",
+]
+langfuse = [
+    "langfuse>=5.2.0",
+]
 
 [dependency-groups]
 dev = [
