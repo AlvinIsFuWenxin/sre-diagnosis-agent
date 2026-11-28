@@ -2,8 +2,10 @@ import hashlib
 import json
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 from starlette.concurrency import run_in_threadpool
@@ -21,6 +23,9 @@ from .tutor import ProgressStore, Tutor
 from .wiring import build_agent, build_tutor_factory
 
 PENDING = "pending"
+
+
+CHAT_PAGE = Path(__file__).parent / "static" / "chat.html"
 
 
 def create_app(
@@ -74,6 +79,10 @@ def create_app(
             await redis.aclose()
 
     app = FastAPI(title="sre-diagnosis-agent", lifespan=lifespan)
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def chat_page() -> str:
+        return CHAT_PAGE.read_text(encoding="utf-8")
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

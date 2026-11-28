@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRE 诊断助手</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#14202b;--mute:#5b6b7a;--line:#d9dfe6;--me:#dbe8f7;--bot:#fff;--acc:#0f766e;--warn:#b45309;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1418;--panel:#161d23;--ink:#e6edf3;--mute:#8b9aa8;--line:#27323b;--me:#1d3350;--bot:#1b242b;--acc:#2dd4bf;--warn:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 8px 0 0}
+select,input,button,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+label.t{display:flex;align-items:center;gap:4px;color:var(--mute);font-size:13px}
+#log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:min(760px,92%);padding:10px 14px;border-radius:12px;border:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.me{align-self:flex-end;background:var(--me)}.bot{align-self:flex-start;background:var(--bot)}
+.meta{margin-top:6px;font-size:12px;color:var(--mute)}
+.badge{display:inline-block;padding:0 6px;border-radius:6px;border:1px solid currentColor;margin-right:6px}
+.answered,.feedback,.ask_explanation{color:var(--acc)}.no_evidence,.declined,.budget_exhausted,.truncated{color:var(--warn)}.refused{color:var(--bad)}
+.hint{color:var(--mute);font-size:13px;align-self:center;text-align:center;max-width:640px}
+form{display:flex;gap:8px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;height:44px}
+#note{padding:0 16px 8px;font-size:12px;color:var(--mute);background:var(--panel)}
+</style>
+</head>
+<body>
+<header>
+  <h1>SRE 诊断助手</h1>
+  <select id="topic" title="话题"></select>
+  <select id="mode" title="模式"><option value="ask">问答</option><option value="teach">费曼学习</option></select>
+  <select id="lang" title="语音识别语言"><option value="zh-CN">中文</option><option value="en-US">English</option></select>
+  <label class="t"><input type="checkbox" id="speak"> 朗读回答</label>
+  <label class="t" title="使用浏览器自带的语音识别。Chrome 会把录音发给 Google，Safari 由 Apple 处理；默认关闭"><input type="checkbox" id="micok"> 允许浏览器语音识别</label>
+  <button id="mic" type="button" disabled>🎤 按住说话</button>
+  <button id="new" type="button">新会话</button>
+</header>
+<div id="log"></div>
+<div id="note">只用本地模型和公开文档；回答带引用，没有依据时会如实说找不到。费曼模式：先说出概念，再用自己的话解释。</div>
+<form id="f">
+  <textarea id="q" placeholder="问点什么，例如：oom-demo 为什么一直重启？（Enter 发送，Shift+Enter 换行）" autofocus></textarea>
+  <button id="send" class="on">发送</button>
+</form>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var log = $('log'), q = $('q'), send = $('send');
+  var store = {get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+               set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+  function newSession() { return 'web-' + Math.random().toString(36).slice(2, 10); }
+  var session = store.get('sre.session') || newSession();
+  store.set('sre.session', session);
+
+  function add(cls, text, meta) {
+    var d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+    if (meta) {
+      var m = document.createElement('div'); m.className = 'meta';
+      var b = document.createElement('span'); b.className = 'badge ' + meta.status; b.textContent = meta.status;
+      m.appendChild(b); m.appendChild(document.createTextNode(meta.detail || '')); d.appendChild(m);
+    }
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function hint(text) { var d = document.createElement('div'); d.className = 'hint'; d.textContent = text; log.appendChild(d); }
+
+  function speakable(t) {
+    return t.replace(/\[[^\]\s]*#[^\]]*\]/g, '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, '');
+  }
+  function say(text) {
+    if (!$('speak').checked || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    var clean = speakable(text), zh = /[一-鿿]/.test(clean);
+    var u = new SpeechSynthesisUtterance(clean); u.lang = zh ? 'zh-CN' : 'en-US'; speechSynthesis.speak(u);
+  }
+
+  function post(url, body) {
+    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); });
+  }
+
+  function submit(text) {
+    text = text.trim(); if (!text) return;
+    add('me', text); q.value = ''; send.disabled = true;
+    var wait = add('bot', '思考中…（本地模型，通常 5–30 秒）');
+    var topic = $('topic').value, teach = $('mode').value === 'teach';
+    var req = teach ? post('/v1/teach', {text: text, session_id: session, topic: topic})
+                    : post('/v1/ask', {question: text, session_id: session, topic: topic});
+    req.then(function (j) {
+      wait.remove();
+      if (teach) {
+        add('bot', j.reply, {status: j.kind, detail: (j.verdict ? '评价：' + j.verdict : '') + (j.concept ? '  概念：' + j.concept : '')});
+        say(j.reply);
+      } else {
+        var tools = (j.evidence || []).map(function (e) { return e.tool + (e.is_error ? '(失败)' : ''); }).join(', ');
+        add('bot', j.answer, {status: j.status, detail: j.steps + ' 步 · ' + (j.usage.input_tokens + j.usage.output_tokens) + ' tokens' + (tools ? ' · ' + tools : '')});
+        say(j.answer);
+      }
+    }).catch(function (e) {
+      wait.remove(); add('bot', '请求失败：' + e.message, {status: 'refused'});
+    }).then(function () { send.disabled = false; q.focus(); });
+  }
+
+  $('f').addEventListener('submit', function (e) { e.preventDefault(); submit(q.value); });
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(q.value); } });
+  $('new').addEventListener('click', function () {
+    session = newSession(); store.set('sre.session', session); log.textContent = ''; hint('新会话已开始。'); q.focus();
+  });
+  ['speak', 'micok'].forEach(function (id) {
+    $(id).checked = store.get('sre.' + id) === '1';
+    $(id).addEventListener('change', function () { store.set('sre.' + id, $(id).checked ? '1' : '0'); setMic(); });
+  });
+  ['topic', 'mode', 'lang'].forEach(function (id) {
+    var v = store.get('sre.' + id); if (v) $(id).value = v;
+    $(id).addEventListener('change', function () { store.set('sre.' + id, $(id).value); if (id !== 'lang') { session = newSession(); store.set('sre.session', session); hint('已切换，开始新会话。'); } });
+  });
+
+  // Voice input through the browser's own speech recognition (opt-in; see the tooltip).
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  function setMic() { $('mic').disabled = !(SR && $('micok').checked); $('mic').title = SR ? '' : '这个浏览器不支持语音识别，请用 Chrome 或 Safari'; }
+  function start() {
+    if (rec || $('mic').disabled) return;
+    rec = new SR(); rec.lang = $('lang').value; rec.interimResults = true; rec.continuous = false;
+    rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; q.value = t; };
+    rec.onend = function () { rec = null; $('mic').classList.remove('on'); if (q.value.trim()) submit(q.value); };
+    rec.onerror = function (e) { rec = null; $('mic').classList.remove('on'); hint('语音识别出错：' + e.error); };
+    $('mic').classList.add('on'); rec.start();
+  }
+  function stop() { if (rec) rec.stop(); }
+  $('mic').addEventListener('mousedown', start); $('mic').addEventListener('mouseup', stop); $('mic').addEventListener('mouseleave', stop);
+  $('mic').addEventListener('touchstart', function (e) { e.preventDefault(); start(); }); $('mic').addEventListener('touchend', stop);
+  setMic();
+
+  fetch('/v1/topics').then(function (r) { return r.json(); }).then(function (t) {
+    var sel = $('topic'), saved = store.get('sre.topic');
+    Object.keys(t).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = k + ' — ' + t[k]; sel.appendChild(o); });
+    if (saved && t[saved]) sel.value = saved;
+  }).catch(function () { hint('取不到话题列表，服务可能没启动。'); });
+  hint('试试：「oom-demo 为什么一直重启」「startup probe 什么时候用」。勾选“朗读回答”可语音播报。');
+})();
+</script>
+</body>
+</html>

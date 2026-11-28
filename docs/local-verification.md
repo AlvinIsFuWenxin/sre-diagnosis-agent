@@ -14,6 +14,15 @@ Everything listens on `127.0.0.1` only. Checked on 2026-11-28 (macOS, Docker Des
 
 Settings live in the git-ignored `.env` (agent table, Langfuse keys, cluster paths) and `.env.langfuse` (Langfuse secrets). `.env.example` lists the names.
 
+## Use it: the chat page
+
+Open **http://127.0.0.1:8000/** (the API root serves a single self-contained page; nothing is loaded from other hosts).
+
+- Type a question and press Enter. Modes: 问答 (`/v1/ask`) and 费曼学习 (`/v1/teach`: name a concept, then explain it in your own words). The topic list comes from `/v1/topics`; switching topic or mode starts a new session; 新会话 starts one on demand. Each answer shows its status, steps, tokens and the tools used.
+- 朗读回答: reads answers aloud with the browser's own speech synthesis (local, Chinese or English picked per answer).
+- 🎤 voice input: tick 允许浏览器语音识别, choose 中文 or English, hold the button and speak; the text is sent when you let go. This uses the **browser's** speech recognition, which is not local: Chrome sends the audio to Google, Safari uses Apple's service. It is off by default. The fully local alternative is the command-line loop (faster-whisper, `uv run --extra voice python -m sre_agent.voice_cli`, add `--mode teach` for the tutor).
+- Checked: the page is served, its script parses, and the requests it sends return correct answers. Not checked: clicking through it in a browser, microphone input and spoken output (nobody has run those yet).
+
 ## Start, restart, stop
 
 ```
@@ -40,6 +49,8 @@ Do not use "Sign up": it creates a second, empty organisation without the projec
 Verified on 2026-11-28 by posting the same credentials to the sign-in endpoint: the session came back for `local@example.com`. If the password field stays red, you pasted a stale value (the file is rewritten only when it does not exist; deleting it together with the Langfuse volumes creates a new password and new keys).
 
 ## Check that it all works
+
+0. **Chat**: open http://127.0.0.1:8000/ and ask `startup probe 什么时候用`.
 
 1. **Health**
    ```

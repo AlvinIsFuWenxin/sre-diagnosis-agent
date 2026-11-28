@@ -1,0 +1,35 @@
+import re
+
+from fastapi.testclient import TestClient
+
+from sre_agent.cache import MemoryCache
+from sre_agent.config import Settings
+from sre_agent.main import create_app
+from sre_agent.repository import MemoryIncidentRepo
+
+
+def client():
+    app = create_app(Settings(), repo=MemoryIncidentRepo(), cache=MemoryCache())
+    return TestClient(app)
+
+
+def test_the_root_serves_the_chat_page():
+    res = client().get("/")
+
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/html")
+    html = res.text
+    for needle in ("/v1/ask", "/v1/teach", "/v1/topics", "speechSynthesis", "SpeechRecognition"):
+        assert needle in html, needle
+
+
+def test_the_page_loads_nothing_from_other_hosts():
+    html = client().get("/").text
+
+    external = re.findall(r"""(?:src|href)=["']https?://""", html)
+    assert external == [] and "fetch('http" not in html and 'fetch("http' not in html
+
+
+def test_the_page_does_not_pull_the_questions_into_html_unescaped():
+    html = client().get("/").text
+
+    assert "innerHTML" not in html  # answers are model output: only textContent
