@@ -6,6 +6,13 @@ from pydantic import BaseModel, ValidationError
 
 from sre_agent.validation import format_validation_error
 
+EMPTY_RESULTS = ("no results", "no output", "no log output")
+
+
+def is_empty_result(text: str) -> bool:
+    """A tool answered, but with nothing: that is not evidence."""
+    return text.strip().lower().startswith(EMPTY_RESULTS)
+
 
 class ToolError(Exception):
     pass

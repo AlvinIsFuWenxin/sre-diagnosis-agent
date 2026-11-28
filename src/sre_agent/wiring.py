@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from sre_agent.agent import SYSTEM, AgentRunner, Budget, LoopAgent
+from sre_agent.agent import SYSTEM, SYSTEM_OPEN, AgentRunner, Budget, LoopAgent
 from sre_agent.config import Settings
 from sre_agent.guardrails import GuardedAgent, ScreenedTools
 from sre_agent.llm import LLMClient, OllamaLLM
@@ -12,6 +12,9 @@ from sre_agent.tools import default_registry, search_docs_tool
 from sre_agent.topics import Topic, load_topic
 from sre_agent.tutor import ProgressStore, Tutor
 
+OPEN_NUDGE = (
+    "Try one of your tools first. If nothing relevant comes back, answer from your own knowledge."
+)
 LOOKUP_NUDGE = (
     "Use one of your tools to look this up before answering. "
     "If the tools return nothing relevant, say you could not find it."
@@ -101,18 +104,21 @@ def build_agent(
         runner_class = GraphAgent
     else:
         runner_class = LoopAgent
+    open_policy = topic.ungrounded == "label"
+    base = SYSTEM_OPEN if open_policy else SYSTEM
     loop = runner_class(
         llm,
         ScreenedTools(TracedTools(tools, tracer) if tracer else tools),
         budget=Budget(max_steps=6, max_tokens=20_000),
         # Topic first, core rules last: a 7B model follows the last instructions most closely.
-        system=f"{topic.prompt}\n\n{SYSTEM}" if topic.prompt else SYSTEM,
-        nudge=LOOKUP_NUDGE,
+        system=f"{topic.prompt}\n\n{base}" if topic.prompt else base,
+        nudge=OPEN_NUDGE if open_policy else LOOKUP_NUDGE,
     )
     guarded = GuardedAgent(
         loop,
         require_citations=True,
-        require_evidence=True,
+        require_evidence=not open_policy,
+        ungrounded=topic.ungrounded,
         no_evidence_answer=topic.no_evidence_message,
         no_evidence_answer_zh=topic.no_evidence_message_zh or None,
         about=topic.about or None,

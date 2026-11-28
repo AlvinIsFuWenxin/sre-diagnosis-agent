@@ -1,3 +1,5 @@
+import dataclasses
+
 from sre_agent.agent import SYSTEM
 from sre_agent.config import Settings
 from sre_agent.llm import FakeLLM, text_response, tool_use_response
@@ -9,10 +11,13 @@ from sre_agent.retrieval import (
     InMemoryVectorStore,
     chunk_document,
 )
+from sre_agent.topics import load_topic
 from sre_agent.wiring import build_agent
 
 # A local .env may configure a cluster or tracing; tests must not depend on it.
 NO_CLUSTER = Settings(kube_kubeconfig="", kube_context="", langfuse_public_key="")
+
+STRICT = dataclasses.replace(load_topic("sre"), ungrounded="refuse")  # the "never guess" policy
 
 
 def retriever():
@@ -48,7 +53,10 @@ def test_build_agent_declines_an_answer_that_invents_a_citation():
         ]
     )
 
-    assert build_agent(Settings(), llm=llm, retriever=retriever()).run("why?").status == "declined"
+    assert (
+        build_agent(Settings(), STRICT, llm=llm, retriever=retriever()).run("why?").status
+        == "declined"
+    )
 
 
 def test_build_agent_refuses_an_injection_before_calling_the_model():
@@ -75,7 +83,9 @@ def test_the_default_agent_says_so_when_the_search_finds_nothing_instead_of_gues
         ]
     )
 
-    result = build_agent(Settings(), llm=llm, retriever=gated).run("how do I tune the zebra?")
+    result = build_agent(Settings(), STRICT, llm=llm, retriever=gated).run(
+        "how do I tune the zebra?"
+    )
 
     assert result.status == "no_evidence"
     assert "zebra" not in result.answer and "generally" not in result.answer.lower()
@@ -86,7 +96,9 @@ def test_the_default_agent_does_not_answer_from_memory_without_calling_a_tool():
         [text_response("The capital of France is Paris."), text_response("It is Paris.")]
     )  # second one answers the nudge
 
-    result = build_agent(Settings(), llm=llm, retriever=retriever()).run("capital of France?")
+    result = build_agent(Settings(), STRICT, llm=llm, retriever=retriever()).run(
+        "capital of France?"
+    )
 
     assert result.status == "no_evidence"
 
@@ -185,6 +197,34 @@ def test_the_default_agent_introduces_itself_in_chinese_without_calling_the_mode
 def test_the_default_agent_says_it_cannot_find_something_in_chinese_for_a_chinese_question():
     llm = FakeLLM([text_response("memory answer")] * 3)
 
-    result = build_agent(NO_CLUSTER, llm=llm, retriever=retriever()).run("为什么天空是蓝色的")
+    result = build_agent(NO_CLUSTER, STRICT, llm=llm, retriever=retriever()).run(
+        "为什么天空是蓝色的"
+    )
 
     assert result.status == "no_evidence" and "找不到" in result.answer
+
+
+def test_the_open_topic_lets_the_model_answer_without_tools_and_says_so():
+    llm = FakeLLM(
+        [text_response("Paris."), text_response("Paris.")]
+    )  # the nudge costs one more call
+
+    result = build_agent(NO_CLUSTER, llm=llm, retriever=retriever()).run(
+        "What is the capital of France?"
+    )
+
+    assert (result.status, result.source) == ("answered", "model") and "Paris." in result.answer
+    system = llm.calls[0]["system"]
+    assert "never from general knowledge" not in system and "own knowledge" in system
+
+
+def test_the_strict_topic_still_refuses_to_answer_from_memory():
+    topic = STRICT
+    llm = FakeLLM([text_response("Paris."), text_response("Paris.")])
+
+    result = build_agent(NO_CLUSTER, topic, llm=llm, retriever=retriever()).run(
+        "capital of France?"
+    )
+
+    assert result.status == "no_evidence"
+    assert "never from general knowledge" in llm.calls[0]["system"]

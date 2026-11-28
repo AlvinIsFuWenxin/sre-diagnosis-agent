@@ -8,8 +8,9 @@ golden_agent = "examples/golden_sre_agent.jsonl"
 # No extra prompt on purpose: qwen2.5 already answers in the language of the question (checked on
 # Chinese questions), and a longer system prompt made it stop citing sources.
 prompt = ""
+ungrounded = "label"  # answer from the model's own knowledge when the docs do not cover it, and mark it as such
 no_evidence_message = "I can't find this in the documentation or metrics I have access to, so I won't guess. Try rephrasing, or ask about Kubernetes debugging, Pod configuration or Prometheus."
 no_evidence_message_zh = "我在现有的文档和指标里找不到这个问题的依据，所以不瞎猜。可以换个问法，或者问 Kubernetes 排障、Pod 配置、Prometheus 相关的问题。"
-about = "I'm an SRE diagnosis assistant. I answer from public Kubernetes (debugging, Pods) and Prometheus documentation and, when a local cluster is connected, read-only pod status, descriptions and logs. Every answer cites its source, and when I can't find evidence I say so instead of guessing. Try: 'why does oom-demo keep restarting?' or switch to the Feynman mode to practise a concept."
-about_zh = "我是 SRE 诊断助手。回答只依据公开的 Kubernetes（排障、Pod）和 Prometheus 文档；连上本地集群时还能只读查看 Pod 状态、描述和日志。每个回答都带引用，找不到依据时会如实说明，不会瞎猜。可以试试：「oom-demo 为什么一直重启」，或切换到费曼模式练习一个概念。"
+about = "I'm an SRE diagnosis assistant. I answer from public Kubernetes (debugging, Pods) and Prometheus documentation and, when a local cluster is connected, read-only pod status, descriptions and logs. Every answer is tagged with where it came from: the documentation (with citations), the cluster tools, or my own unverified knowledge when the documentation does not cover it. Try: 'why does oom-demo keep restarting?' or switch to the Feynman mode to practise a concept."
+about_zh = "我是 SRE 诊断助手。回答只依据公开的 Kubernetes（排障、Pod）和 Prometheus 文档；连上本地集群时还能只读查看 Pod 状态、描述和日志。每个回答都标明来源：文档（带引用）、集群工具，或文档没覆盖时模型自己的、未经核实的知识。可以试试：「oom-demo 为什么一直重启」，或切换到费曼模式练习一个概念。"
 concepts = ["startup probe", "liveness and readiness probes", "OOMKilled", "CrashLoopBackOff", "ImagePullBackOff", "rolling back a Deployment", "Prometheus metric types"]

@@ -21,6 +21,7 @@ label.t{display:flex;align-items:center;gap:4px;color:var(--mute);font-size:13px
 .meta{margin-top:6px;font-size:12px;color:var(--mute)}
 .badge{display:inline-block;padding:0 6px;border-radius:6px;border:1px solid currentColor;margin-right:6px}
 .answered,.feedback,.ask_explanation{color:var(--acc)}.no_evidence,.declined,.budget_exhausted,.truncated{color:var(--warn)}.refused{color:var(--bad)}
+.src-docs{color:var(--acc)}.src-tools{color:#2563a8}.src-model{color:var(--warn)}
 .hint{color:var(--mute);font-size:13px;align-self:center;text-align:center;max-width:640px}
 form{display:flex;gap:8px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
 textarea{flex:1;resize:none;height:44px}
@@ -63,6 +64,21 @@ textarea{flex:1;resize:none;height:44px}
     }
     log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
   }
+  function rate(box, id) {  // thumbs under an answer; sent to /v1/feedback, shown only when recording is on
+    if (!id) return;
+    var bar = document.createElement('div'); bar.className = 'meta';
+    [['up', '👍'], ['down', '👎']].forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = r[1]; b.style.padding = '0 8px'; b.style.marginRight = '6px';
+      b.addEventListener('click', function () {
+        var note = r[0] === 'down' ? (prompt('哪里不好？（可留空）') || '') : '';
+        post('/v1/feedback', {interaction_id: id, rating: r[0], note: note}).then(function () {
+          bar.textContent = r[0] === 'up' ? '已记录 👍' : '已记录 👎';
+        }).catch(function (e) { bar.textContent = '没记录上：' + e.message; });
+      });
+      bar.appendChild(b);
+    });
+    box.appendChild(bar);
+  }
   function hint(text) { var d = document.createElement('div'); d.className = 'hint'; d.textContent = text; log.appendChild(d); }
 
   function speakable(t) {
@@ -90,11 +106,14 @@ textarea{flex:1;resize:none;height:44px}
     req.then(function (j) {
       wait.remove();
       if (teach) {
-        add('bot', j.reply, {status: j.kind, detail: (j.verdict ? '评价：' + j.verdict : '') + (j.concept ? '  概念：' + j.concept : '')});
+        rate(add('bot', j.reply, {status: j.kind, detail: (j.verdict ? '评价：' + j.verdict : '') + (j.concept ? '  概念：' + j.concept : '')}), j.interaction_id);
         say(j.reply);
       } else {
         var tools = (j.evidence || []).map(function (e) { return e.tool + (e.is_error ? '(失败)' : ''); }).join(', ');
-        add('bot', j.answer, {status: j.status, detail: j.steps + ' 步 · ' + (j.usage.input_tokens + j.usage.output_tokens) + ' tokens' + (tools ? ' · ' + tools : '')});
+        var label = {docs: '📚 资料', tools: '🔧 工具', model: '🧠 模型直答（未核实）'}[j.source] || j.status;
+        var d = add('bot', j.answer, {status: j.status, detail: j.steps + ' 步 · ' + (j.usage.input_tokens + j.usage.output_tokens) + ' tokens' + (tools ? ' · ' + tools : '')});
+        if (j.source) { var tag = document.createElement('span'); tag.className = 'badge src-' + j.source; tag.textContent = label; d.lastChild.insertBefore(tag, d.lastChild.firstChild); }
+        rate(d, j.interaction_id);
         say(j.answer);
       }
     }).catch(function (e) {

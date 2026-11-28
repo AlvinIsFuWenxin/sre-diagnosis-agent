@@ -31,6 +31,8 @@ def test_ask_runs_the_agent_and_returns_answer_status_and_usage():
         "steps": 2,
         "evidence": [{"tool": "lookup_docs", "is_error": False}],
         "usage": {"input_tokens": 30, "output_tokens": 8},
+        "source": "",
+        "interaction_id": "",
     }
 
 
@@ -261,3 +263,16 @@ def test_the_available_topics_are_listed():
         topics = c.get("/v1/topics").json()
 
     assert "sre" in topics and "SRE" in topics["sre"]
+
+
+def test_the_answer_source_is_returned_to_the_client():
+    from sre_agent.agent import AgentResult
+
+    class Stub:
+        def run(self, question, history=None):
+            return AgentResult("hi", "answered", source="model")
+
+    with client(Stub()) as c:
+        body = c.post("/v1/ask", json={"question": "hello there"}).json()
+
+    assert body["source"] == "model"

@@ -6,6 +6,7 @@ from sre_agent.tools.registry import (
     ToolRegistry,
     ToolSource,
     UnknownToolError,
+    is_empty_result,
 )
 from sre_agent.tools.search import NO_RESULTS, search_docs_tool
 
@@ -18,5 +19,6 @@ __all__ = [
     "ToolSource",
     "UnknownToolError",
     "default_registry",
+    "is_empty_result",
     "search_docs_tool",
 ]

@@ -40,3 +40,15 @@ def test_the_feynman_mode_prefers_the_agent_topic_and_says_what_each_mode_is_for
 
     assert "'agent'" in html  # picks the self-teaching topic when switching to the Feynman mode
     assert "介绍" in html and "评判" in html
+
+
+def test_the_page_shows_where_each_answer_came_from():
+    html = client().get("/").text
+
+    assert "j.source" in html and "模型直答" in html and "资料" in html and "工具" in html
+
+
+def test_each_answer_gets_rating_buttons_that_post_feedback_for_its_interaction():
+    html = client().get("/").text
+
+    assert "/v1/feedback" in html and "interaction_id" in html and "👍" in html and "👎" in html

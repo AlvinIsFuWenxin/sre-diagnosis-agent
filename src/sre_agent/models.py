@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -38,6 +39,13 @@ class TeachOut(BaseModel):
     kind: str
     verdict: str | None = None
     concept: str | None = None
+    interaction_id: str = ""
+
+
+class FeedbackIn(BaseModel):
+    interaction_id: str = Field(min_length=1, max_length=32)
+    rating: Literal["up", "down"]
+    note: str = Field(default="", max_length=500)
 
 
 class EvidenceOut(BaseModel):
@@ -56,3 +64,5 @@ class AskOut(BaseModel):
     steps: int
     evidence: list[EvidenceOut]
     usage: UsageOut
+    source: str = ""  # docs | tools | model (the model's own knowledge, not verified)
+    interaction_id: str = ""  # for POST /v1/feedback; empty when recording is off

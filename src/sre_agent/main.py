@@ -1,5 +1,6 @@
 import hashlib
 import json
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,8 +15,19 @@ from .agent import AgentRunner, ConversationMemory
 from .cache import Cache, RedisCache
 from .config import Settings
 from .guardrails.checks import redact_pii
+from .interactions import InteractionLog
 from .llm import LLMClient, OllamaLLM
-from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, TeachIn, TeachOut, UsageOut
+from .models import (
+    AskIn,
+    AskOut,
+    EvidenceOut,
+    FeedbackIn,
+    Incident,
+    IncidentIn,
+    TeachIn,
+    TeachOut,
+    UsageOut,
+)
 from .repository import IncidentRepo, PgIncidentRepo
 from .sessions import SessionStore
 from .topics import TopicNotFound, list_topics
@@ -38,6 +50,7 @@ def create_app(
     tutor_factory: Callable[
         [Settings, str], Callable[[ProgressStore], Tutor]
     ] = build_tutor_factory,
+    interactions: InteractionLog | None = None,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
@@ -45,6 +58,9 @@ def create_app(
     agents are built from topics/<name>.toml, the default topic at startup and others on first use.
     """
     cfg = settings or Settings()
+    log = interactions or (
+        InteractionLog(Path(cfg.log_dir) / "interactions.jsonl") if cfg.log_interactions else None
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -105,6 +121,8 @@ def create_app(
         state = await teach_sessions.load(f"{topic}:{body.session_id}") or {}
         saved = await progress.load(f"{topic}:{learner}")
 
+        started = time.perf_counter()
+
         def work():  # blocking: retrieval and the judging model call
             store = ProgressStore.from_state(saved) if saved else ProgressStore()
             new_state, reply = make(store).turn(state, learner, body.text)
@@ -113,11 +131,26 @@ def create_app(
         new_state, reply, new_progress = await run_in_threadpool(work)
         await teach_sessions.save(f"{topic}:{body.session_id}", new_state)
         await progress.save(f"{topic}:{learner}", new_progress)
+        iid = (
+            log.record(
+                mode="teach",
+                topic=topic,
+                session=body.session_id,
+                question=body.text,
+                answer=reply.text,
+                status=reply.kind,
+                seconds=time.perf_counter() - started,
+                extra={"verdict": reply.verdict, "concept": new_state.get("concept")},
+            )
+            if log
+            else ""
+        )
         return TeachOut(
             reply=reply.text,
             kind=reply.kind,
             verdict=reply.verdict,
             concept=new_state.get("concept"),
+            interaction_id=iid,
         )
 
     @app.get("/v1/topics")
@@ -159,16 +192,44 @@ def create_app(
                 memory.add("assistant", result.answer)
             return result, (memory.to_state() if memory else None)
 
+        started = time.perf_counter()
         r, new_state = await run_in_threadpool(work)
         if skey and new_state is not None:
             await sessions.save(skey, new_state)
+        iid = (
+            log.record(
+                mode="ask",
+                topic=topic,
+                session=sid,
+                question=body.question,
+                answer=r.answer,
+                status=r.status,
+                source=r.source,
+                tools=[e.tool for e in r.evidence if not e.is_error],
+                steps=r.steps,
+                tokens=r.usage.input_tokens + r.usage.output_tokens,
+                seconds=time.perf_counter() - started,
+            )
+            if log
+            else ""
+        )
         return AskOut(
             answer=r.answer,
             status=r.status,
             steps=r.steps,
             evidence=[EvidenceOut(tool=e.tool, is_error=e.is_error) for e in r.evidence],
             usage=UsageOut(input_tokens=r.usage.input_tokens, output_tokens=r.usage.output_tokens),
+            source=r.source,
+            interaction_id=iid,
         )
+
+    @app.post("/v1/feedback")
+    def feedback(body: FeedbackIn) -> dict[str, str]:
+        if log is None:
+            raise HTTPException(503, "recording is off (set SRE_AGENT_LOG_INTERACTIONS=true)")
+        if not log.feedback(body.interaction_id, body.rating, body.note):
+            raise HTTPException(404, "unknown interaction")
+        return {"status": "recorded"}
 
     @app.post("/v1/incidents", response_model=Incident, status_code=201)
     async def create_incident(

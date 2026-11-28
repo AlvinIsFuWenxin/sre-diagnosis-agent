@@ -87,3 +87,24 @@ def test_the_shipped_agent_topic_teaches_the_agent_from_its_own_files():
     assert topic.table == "chunks_agent_self" and "search_docs" in topic.tools
     assert len(topic.concepts) >= 6 and topic.about and topic.about_zh
     assert topic.tools == ("search_docs",)  # no cluster tools when it teaches about itself
+
+
+def test_a_topic_chooses_between_refusing_and_labelling_ungrounded_answers(tmp_path):
+    (tmp_path / "a.toml").write_text('name = "a"\ntitle = "A"\ntable = "x"\n')
+    (tmp_path / "b.toml").write_text('name = "b"\ntitle = "B"\ntable = "x"\nungrounded = "label"\n')
+
+    assert (
+        load_topic("a", tmp_path).ungrounded == "refuse"
+    )  # the old strict behaviour is the default
+    assert load_topic("b", tmp_path).ungrounded == "label"
+
+
+def test_a_bad_ungrounded_value_is_rejected(tmp_path):
+    (tmp_path / "c.toml").write_text('name = "c"\ntitle = "C"\ntable = "x"\nungrounded = "maybe"\n')
+
+    with pytest.raises(ValueError, match="ungrounded"):
+        load_topic("c", tmp_path)
+
+
+def test_the_shipped_topics_label_instead_of_refusing():
+    assert load_topic("sre").ungrounded == "label" and load_topic("agent").ungrounded == "label"

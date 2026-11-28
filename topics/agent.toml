@@ -5,6 +5,7 @@ table = "chunks_agent_self"
 tools = ["search_docs"]
 min_vector_score = 0.59  # vector scores alone cannot separate Chinese questions here; see docs/progress.md
 prompt = ""
+ungrounded = "label"  # answer from the model's own knowledge when the docs do not cover it, and mark it as such
 concepts = [
   "relevance gate",
   "hybrid retrieval (BM25 + vectors + RRF)",

@@ -16,6 +16,17 @@ SYSTEM = (
 )
 
 
+# Open policy: the model may answer from its own knowledge; GuardedAgent labels where the answer came from.
+SYSTEM_OPEN = (
+    "You are an SRE assistant. Use the tools when they can help (documentation search, cluster "
+    "state). Retrieved document lines start with an id in square brackets, such as "
+    "[path/to/page#0]. When your answer uses a retrieved document, copy that id exactly as shown, "
+    "including every slash, right after the sentence it supports. Never invent ids. If the tools "
+    "return nothing relevant, answer from your own knowledge, concisely and plainly; the system "
+    "marks such answers as unverified, so do not mention the tools."
+)
+
+
 def _summarise(evidence: list[Evidence]) -> str:
     if not evidence:
         return "Stopped before gathering any evidence."

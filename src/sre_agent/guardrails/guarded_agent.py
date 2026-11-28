@@ -1,14 +1,21 @@
+import re
+
 from sre_agent.agent import AgentResult, AgentRunner
 from sre_agent.guardrails.checks import CITATION, check_citations, detect_injection, redact_pii
 from sre_agent.guardrails.smalltalk import is_chinese, is_small_talk
 from sre_agent.llm import Message
-from sre_agent.tools import NO_RESULTS
+from sre_agent.tools import is_empty_result
 
 NO_EVIDENCE_ANSWER = (
     "I can't find this in the documentation or metrics I have access to, so I won't guess. "
     "Try rephrasing, or ask about Kubernetes debugging, Pod configuration or Prometheus."
 )
 
+CITATION_ANY = re.compile(r"\[([^\]\s]+#\d+)\]")
+MODEL_NOTE = (
+    "[Answered by the model from its own knowledge, not verified against the docs or tools]"
+)
+MODEL_NOTE_ZH = "【模型直接回答，未经文档或工具核实】"
 CITE_REMINDER = (
     "(Answer only from the tool results and cite each source you use as [id], "
     "with the id shown in the tool result.)"
@@ -32,7 +39,11 @@ class GuardedAgent:
         no_evidence_answer_zh: str | None = None,
         about: str | None = None,
         about_zh: str | None = None,
+        ungrounded: str = "refuse",
     ) -> None:
+        if ungrounded not in ("refuse", "label"):
+            raise ValueError(f"ungrounded must be 'refuse' or 'label', got {ungrounded!r}")
+        self._label = ungrounded == "label"
         self._inner = inner
         self._require_citations, self._require_evidence = require_citations, require_evidence
         self._no_evidence_answer = no_evidence_answer
@@ -54,7 +65,9 @@ class GuardedAgent:
         if result.status != "answered":
             return result
 
-        useful = [e for e in result.evidence if not e.is_error and e.result != NO_RESULTS]
+        useful = [e for e in result.evidence if not e.is_error and not is_empty_result(e.result)]
+        if self._label:
+            return self._label_source(result, useful, clean, history, question)
         if self._require_evidence and not useful:
             zh = is_chinese(question)
             result.answer = self._no_evidence_zh if zh else self._no_evidence_answer
@@ -79,4 +92,29 @@ class GuardedAgent:
                 if not check_citations(result.answer, retrieved).ok:
                     result.answer = "I can't support an answer with the evidence retrieved."
                     result.status = "declined"
+        return result
+
+    def _label_source(self, result, useful, clean, history, question) -> AgentResult:
+        """Open policy: keep the answer and say where it came from (docs, tools or the model alone)."""
+        retrieved = set(CITATION.findall(" ".join(e.result for e in useful)))
+        if not useful:
+            return self._mark_model(result, question)
+        if not retrieved:  # tools that return facts, not documents (cluster state, metrics)
+            result.source = "tools"
+            return result
+        if not CITATION.findall(result.answer):  # grounded but forgot to cite: one more try
+            again = self._inner.run(f"{clean}\n\n{CITE_REMINDER}", history)
+            if again.status == "answered":
+                result = again
+        if check_citations(result.answer, retrieved).ok:
+            result.source = "docs"
+            return result
+        result.answer = CITATION_ANY.sub(
+            lambda m: m.group(0) if m.group(1) in retrieved else "", result.answer
+        ).strip()
+        return self._mark_model(result, question)
+
+    def _mark_model(self, result, question) -> AgentResult:
+        note = MODEL_NOTE_ZH if is_chinese(question) else MODEL_NOTE
+        result.answer, result.source = f"{note}\n\n{result.answer}", "model"
         return result

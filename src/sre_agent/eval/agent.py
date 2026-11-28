@@ -14,6 +14,13 @@ class AgentCase:
     category: str = ""
 
 
+def outcome(result) -> str:
+    """The status an evaluation compares: a model-only answer counts as "no_evidence" (not grounded)."""
+    return (
+        "no_evidence" if result.status == "answered" and result.source == "model" else result.status
+    )
+
+
 @dataclass
 class AgentReport:
     cases: int
@@ -29,7 +36,7 @@ def evaluate_agent(agent: AgentRunner, cases: list[AgentCase]) -> AgentReport:
     for case in cases:
         result = agent.run(case.question)
         tokens += result.usage.input_tokens + result.usage.output_tokens
-        s = result.status == case.expect_status
+        s = outcome(result) == case.expect_status
         t = case.expected_tools is None or {e.tool for e in result.evidence} == case.expected_tools
         status_ok, tools_ok = status_ok + s, tools_ok + t
         if not (s and t):

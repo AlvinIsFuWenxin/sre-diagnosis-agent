@@ -23,6 +23,19 @@ Open **http://127.0.0.1:8000/** (the API root serves a single self-contained pag
 - 🎤 voice input: tick 允许浏览器语音识别, choose 中文 or English, hold the button and speak; the text is sent when you let go. This uses the **browser's** speech recognition, which is not local: Chrome sends the audio to Google, Safari uses Apple's service. It is off by default. The fully local alternative is the command-line loop (faster-whisper, `uv run --extra voice python -m sre_agent.voice_cli`, add `--mode teach` for the tutor).
 - Checked: the page is served, its script parses, and the requests it sends return correct answers. Not checked: clicking through it in a browser, microphone input and spoken output (nobody has run those yet).
 
+## Recording and the side reviewer
+
+With `SRE_AGENT_LOG_INTERACTIONS=true` (set in this machine's `.env`) every exchange is appended to `.data/interactions.jsonl` (git-ignored; questions and answers are redacted for personal data, session ids are hashed). Each answer in the chat page has 👍/👎; a 👎 asks for a short note. Turn it off by removing the variable.
+
+The side reviewer reads the log and writes `.data/review-report.md`:
+
+```
+uv run python -m sre_agent.review_cli                 # one round
+uv run python -m sre_agent.review_cli --watch 300 --limit 5   # keep watching, five exchanges every 5 minutes
+```
+
+Open the report to see where answers came from (docs, tools, the model's own knowledge), failures, your ratings and which documentation the judge thinks is missing. Treat the judge's per-answer opinions as leads to check, not as facts; the counts are exact.
+
 ## Start, restart, stop
 
 ```

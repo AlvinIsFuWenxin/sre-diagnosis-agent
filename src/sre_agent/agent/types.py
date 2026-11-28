@@ -26,6 +26,8 @@ class AgentResult:
     evidence: list[Evidence] = field(default_factory=list)
     steps: int = 0
     usage: Usage = field(default_factory=Usage)
+    # Where the answer came from, set by GuardedAgent in the open policy: docs | tools | model
+    source: str = ""
 
 
 class AgentRunner(Protocol):

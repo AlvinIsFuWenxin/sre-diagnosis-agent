@@ -30,6 +30,9 @@ class Topic:
     no_evidence_message_zh: str = ""
     about: str = ""
     about_zh: str = ""
+    ungrounded: str = (
+        "refuse"  # refuse: say "can't find"; label: answer and mark it as the model's own
+    )
     concepts: tuple[str, ...] = ()  # suggested things to practise in the Feynman mode
 
 
@@ -50,6 +53,8 @@ def load_topic(name: str, root: Path | None = None) -> Topic:
             raise ValueError(f"{path.name}: missing required field '{required}'")
     if data["name"] != name:
         raise ValueError(f"{path.name}: name '{data['name']}' does not match the file name")
+    if data.get("ungrounded", "refuse") not in ("refuse", "label"):
+        raise ValueError(f"{path.name}: ungrounded must be 'refuse' or 'label'")
     return Topic(
         name=data["name"],
         title=data["title"],
@@ -63,6 +68,7 @@ def load_topic(name: str, root: Path | None = None) -> Topic:
         about=data.get("about", ""),
         about_zh=data.get("about_zh", ""),
         concepts=tuple(data.get("concepts", ())),
+        ungrounded=data.get("ungrounded", "refuse"),
     )
 
 
