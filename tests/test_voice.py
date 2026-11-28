@@ -218,3 +218,31 @@ def test_the_command_line_runs_a_session_with_the_given_parts():
     )
 
     assert turns == 1 and spoken.spoken == ["hi there"]
+
+
+def test_the_teach_client_sends_text_session_and_learner_and_returns_an_answer_shaped_reply():
+    from sre_agent.voice import ApiTeach
+
+    sent = []
+
+    def post(url, body):
+        sent.append((url, body))
+        return {
+            "reply": "Explain it in your own words.",
+            "kind": "ask_explanation",
+            "verdict": None,
+        }
+
+    teach = ApiTeach(
+        "http://127.0.0.1:8000", session_id="v1", learner="alvin", topic="sre", post=post
+    )
+
+    out = teach("startup probe")
+
+    assert out == {"answer": "Explain it in your own words.", "status": "ask_explanation"}
+    assert sent == [
+        (
+            "http://127.0.0.1:8000/v1/teach",
+            {"text": "startup probe", "session_id": "v1", "learner": "alvin", "topic": "sre"},
+        )
+    ]

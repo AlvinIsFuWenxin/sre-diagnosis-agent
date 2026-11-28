@@ -59,6 +59,20 @@ if [ -n "$table" ]; then
   [ "$ttl" -gt 0 ] || fail "stored session has no expiry (ttl=$ttl)"
   echo "ok  session stored in redis with an expiry (ttl ${ttl}s)"
   docker compose exec -T redis redis-cli del "$key" >/dev/null
+
+  step "tutor over table $table"
+  learner="smoke-learner-$(date +%s)-$$"; tsid="smoke-teach-$(date +%s)-$$"
+  teach() { curl -s -m 240 -X POST "$BASE/v1/teach" -H 'Content-Type: application/json' \
+    -d "{\"text\": \"$1\", \"session_id\": \"$tsid\", \"learner\": \"$learner\"}" \
+    | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['kind']+'|'+str(d['verdict'])+'|'+d['reply'][:70].replace('|',' ').replace('\n',' '))"; }
+  first=$(teach 'startup probe'); [ "${first%%|*}" = "ask_explanation" ] || fail "tutor did not ask for an explanation: $first"
+  echo "ok  asks the learner to explain first"
+  second=$(teach 'A startup probe checks whether the application has started, and until it succeeds Kubernetes does not run the liveness or readiness probes.')
+  [ "${second%%|*}" = "feedback" ] || fail "tutor gave no feedback: $second"
+  echo "ok  judges the explanation: $(echo "$second" | cut -d'|' -f2)"
+  [ "$(docker compose exec -T redis redis-cli exists "progress:sre:$learner" | tr -d '\r')" = "1" ] || fail "progress was not stored"
+  echo "ok  review progress stored in redis"
+  docker compose exec -T redis redis-cli del "progress:sre:$learner" "teach:sre:$tsid" >/dev/null
 else
   step "agent skipped: SRE_AGENT_AGENT_TABLE is empty, /v1/ask stays at 503"
 fi

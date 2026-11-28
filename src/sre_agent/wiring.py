@@ -1,5 +1,7 @@
 """Assemble the default agent for a topic: search over its table, guarded, on a local model."""
 
+from collections.abc import Callable
+
 from sre_agent.agent import SYSTEM, AgentRunner, Budget, LoopAgent
 from sre_agent.config import Settings
 from sre_agent.guardrails import GuardedAgent, ScreenedTools
@@ -7,11 +9,42 @@ from sre_agent.llm import LLMClient, OllamaLLM
 from sre_agent.retrieval import BM25Index, HybridRetriever, OllamaEmbedder, PgVectorStore
 from sre_agent.tools import default_registry, search_docs_tool
 from sre_agent.topics import Topic, load_topic
+from sre_agent.tutor import ProgressStore, Tutor
 
 LOOKUP_NUDGE = (
     "Use one of your tools to look this up before answering. "
     "If the tools return nothing relevant, say you could not find it."
 )
+
+
+def build_retriever(cfg: Settings, topic: Topic, embedder=None) -> HybridRetriever:
+    """Hybrid search over the topic's table, with the relevance gate (settings override the topic)."""
+    # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only.
+    table = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
+    gate = cfg.agent_min_vector_score
+    store = PgVectorStore(cfg.database_url, table, dim=cfg.embedding_dim)
+    return HybridRetriever(
+        embedder or OllamaEmbedder(cfg.ollama_url, cfg.embedding_model),
+        store,
+        BM25Index(store.chunks()),
+        min_vector_score=gate if gate is not None else topic.min_vector_score,
+    )
+
+
+def build_tutor_factory(
+    cfg: Settings,
+    topic: Topic | str | None = None,
+    *,
+    llm: LLMClient | None = None,
+    retriever: HybridRetriever | None = None,
+) -> Callable[[ProgressStore], Tutor]:
+    """A Feynman tutor for the topic. The factory takes the learner's progress store because the
+    server loads and saves that per request."""
+    if not isinstance(topic, Topic):
+        topic = load_topic(topic or cfg.topic)
+    retriever = retriever or build_retriever(cfg, topic)
+    llm = llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
+    return lambda progress: Tutor(llm, retriever, progress)
 
 
 def build_agent(
@@ -30,17 +63,7 @@ def build_agent(
     """
     if not isinstance(topic, Topic):
         topic = load_topic(topic or cfg.topic)
-    if retriever is None:
-        # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only.
-        table = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
-        gate = cfg.agent_min_vector_score
-        store = PgVectorStore(cfg.database_url, table, dim=cfg.embedding_dim)
-        retriever = HybridRetriever(
-            embedder or OllamaEmbedder(cfg.ollama_url, cfg.embedding_model),
-            store,
-            BM25Index(store.chunks()),
-            min_vector_score=gate if gate is not None else topic.min_vector_score,
-        )
+    retriever = retriever or build_retriever(cfg, topic, embedder)
     tools = default_registry(set(topic.tools) - {"search_docs"})
     if "search_docs" in topic.tools:
         tools.register(search_docs_tool(retriever))

@@ -22,6 +22,24 @@ class AskIn(BaseModel):
     )  # default: the configured topic
 
 
+class TeachIn(BaseModel):
+    text: str = Field(
+        min_length=1, max_length=2000
+    )  # a concept to practise, or your explanation of it
+    session_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    learner: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$"
+    )  # default: the session id
+    topic: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,32}$")
+
+
+class TeachOut(BaseModel):
+    reply: str
+    kind: str
+    verdict: str | None = None
+    concept: str | None = None
+
+
 class EvidenceOut(BaseModel):
     tool: str
     is_error: bool

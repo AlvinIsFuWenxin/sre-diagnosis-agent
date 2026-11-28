@@ -13,11 +13,12 @@ from .cache import Cache, RedisCache
 from .config import Settings
 from .guardrails.checks import redact_pii
 from .llm import LLMClient, OllamaLLM
-from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, UsageOut
+from .models import AskIn, AskOut, EvidenceOut, Incident, IncidentIn, TeachIn, TeachOut, UsageOut
 from .repository import IncidentRepo, PgIncidentRepo
 from .sessions import SessionStore
 from .topics import TopicNotFound, list_topics
-from .wiring import build_agent
+from .tutor import ProgressStore, Tutor
+from .wiring import build_agent, build_tutor_factory
 
 PENDING = "pending"
 
@@ -29,6 +30,9 @@ def create_app(
     agent: AgentRunner | None = None,
     agent_factory: Callable[[Settings, str], AgentRunner] = build_agent,
     memory_llm: LLMClient | None = None,
+    tutor_factory: Callable[
+        [Settings, str], Callable[[ProgressStore], Tutor]
+    ] = build_tutor_factory,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
@@ -59,6 +63,9 @@ def create_app(
         elif cfg.agent_table:
             app.state.agents[cfg.topic] = agent_factory(cfg, cfg.topic)
         app.state.sessions = SessionStore(app.state.cache, cfg.session_ttl_seconds)
+        app.state.teach_sessions = SessionStore(app.state.cache, cfg.session_ttl_seconds, "teach")
+        app.state.progress = SessionStore(app.state.cache, 365 * 86400, "progress")  # a year
+        app.state.tutors = {}
         app.state.memory_llm = memory_llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
         yield
         if pool:
@@ -71,6 +78,38 @@ def create_app(
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/v1/teach", response_model=TeachOut)
+    async def teach(body: TeachIn, request: Request) -> TeachOut:
+        topic = body.topic or cfg.topic
+        if not cfg.agent_table:
+            raise HTTPException(503, "LLM not configured")
+        make = request.app.state.tutors.get(topic)
+        if make is None:
+            try:
+                make = await run_in_threadpool(tutor_factory, cfg, topic)
+            except TopicNotFound:
+                raise HTTPException(404, f"unknown topic: {topic}") from None
+            request.app.state.tutors[topic] = make
+        learner = body.learner or body.session_id
+        teach_sessions, progress = request.app.state.teach_sessions, request.app.state.progress
+        state = await teach_sessions.load(f"{topic}:{body.session_id}") or {}
+        saved = await progress.load(f"{topic}:{learner}")
+
+        def work():  # blocking: retrieval and the judging model call
+            store = ProgressStore.from_state(saved) if saved else ProgressStore()
+            new_state, reply = make(store).turn(state, learner, body.text)
+            return new_state, reply, store.to_state(learner)
+
+        new_state, reply, new_progress = await run_in_threadpool(work)
+        await teach_sessions.save(f"{topic}:{body.session_id}", new_state)
+        await progress.save(f"{topic}:{learner}", new_progress)
+        return TeachOut(
+            reply=reply.text,
+            kind=reply.kind,
+            verdict=reply.verdict,
+            concept=new_state.get("concept"),
+        )
 
     @app.get("/v1/topics")
     def topics() -> dict[str, str]:
