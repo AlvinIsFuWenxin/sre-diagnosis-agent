@@ -128,3 +128,9 @@ def test_kubectls_unable_to_retrieve_message_is_an_error_with_a_hint_not_evidenc
         reg(Runner("unable to retrieve container logs for containerd://abc")).run(
             "kube_pod_logs", {"name": "p", "namespace": "demo", "previous": True}
         )
+
+
+def test_empty_logs_point_to_describe_so_the_model_stops_retrying_logs():
+    out = reg(Runner("")).run("kube_pod_logs", {"name": "p", "namespace": "demo"})
+
+    assert "no log output" in out and "kube_describe_pod" in out

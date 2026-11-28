@@ -11,7 +11,8 @@ from sre_agent.retrieval import (
 )
 from sre_agent.wiring import build_agent
 
-NO_CLUSTER = Settings(kube_kubeconfig="", kube_context="")  # a local .env may configure one
+# A local .env may configure a cluster or tracing; tests must not depend on it.
+NO_CLUSTER = Settings(kube_kubeconfig="", kube_context="", langfuse_public_key="")
 
 
 def retriever():
@@ -144,7 +145,9 @@ def test_the_graph_implementation_can_be_selected_and_behaves_the_same():
             text_response("It hit its memory limit [oom#0]."),
         ]
     )
-    agent = build_agent(Settings(agent_impl="graph"), llm=llm, retriever=retriever())
+    agent = build_agent(
+        Settings(agent_impl="graph", langfuse_public_key=""), llm=llm, retriever=retriever()
+    )
 
     result = agent.run("why OOMKilled?")
 

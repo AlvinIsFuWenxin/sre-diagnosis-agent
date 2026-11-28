@@ -76,6 +76,8 @@ def kube_registry(kubeconfig: str, context: str, run: Run = _subprocess_run) -> 
         if out.startswith("unable to retrieve container logs"):  # exit 0, but not logs
             raise ToolError("no logs for that container; retry with previous=false")
         if not out:
+            if verb_args[0] == "logs":
+                return "no log output: the container printed nothing; see kube_describe_pod for why it stopped"
             return "no output"
         if len(out) > MAX_CHARS:
             return out[:MAX_CHARS] + f"\n... (truncated, {len(out)} characters)"
