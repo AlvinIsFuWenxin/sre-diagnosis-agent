@@ -284,3 +284,46 @@ def test_a_greeting_gets_the_introduction_and_the_concepts_to_practise():
         and "hybrid retrieval" in en.text
     )
     assert "我是导师。" in zh.text and "relevance gate" in zh.text
+
+
+# --- a question instead of a concept: explain from the sources first, then ask the learner to explain back
+def test_a_chinese_question_is_answered_from_the_sources_then_the_learner_is_asked_to_explain_it_back():
+    llm = FakeLLM([text_response("我先做安全检查 [probes#0]，再检索 [bogus#9]。")])
+    t, _ = tutor(llm)
+
+    state, reply = t.turn({}, "l", "你如何响应这一次请求的？")
+
+    assert reply.kind == "explanation" and state["concept"] == "你如何响应这一次请求的？"
+    assert "[probes#0]" in reply.text and "bogus" not in reply.text  # invented ids are dropped
+    assert "用自己的话" in reply.text and "Let's work on" not in reply.text
+    prompt = llm.calls[0]["messages"][0]["content"]
+    assert "startup probe" in prompt and "你如何响应这一次请求的" in prompt
+    assert len(llm.calls) == 1
+
+
+def test_an_english_question_gets_an_english_explanation_and_request():
+    llm = FakeLLM([text_response("It checks the request first [probes#0].")])
+    t, _ = tutor(llm)
+
+    state, reply = t.turn({}, "l", "How do you handle a request?")
+
+    assert reply.kind == "explanation" and "your own words" in reply.text
+    assert state["concept"] == "How do you handle a request?"
+
+
+def test_a_chinese_concept_name_is_asked_for_in_chinese():
+    llm = FakeLLM([])
+    t, _ = tutor(llm)
+
+    _, reply = t.turn({}, "l", "相关度闸门")
+
+    assert reply.kind == "ask_explanation" and "用自己的话" in reply.text
+    assert "Let's work on" not in reply.text and llm.calls == []
+
+
+def test_no_material_is_reported_in_chinese_for_a_chinese_message():
+    t, _ = tutor(FakeLLM([]), retriever(min_vector_score=0.99))
+
+    _, reply = t.turn({}, "l", "怎么学钢琴？")
+
+    assert reply.kind == "no_material" and "找不到" in reply.text

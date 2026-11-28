@@ -32,6 +32,16 @@
 ## AgentRunner：手写循环和 LangGraph (loop vs LangGraph)
 代码：`agent/loop.py` 的 `LoopAgent` 和 `agent/graph.py` 的 `GraphAgent`。两者实现同一个接口 `AgentRunner.run(question, history=None)`，所以护栏、会话、评测和测试都不用改。`GraphAgent` 把同样的逻辑写成 LangGraph 状态图，并在写操作工具前多一个人工审批节点。用 `SRE_AGENT_AGENT_IMPL=graph` 切换，默认是 `loop`。在 17 题的黄金集上，两者逐题结果完全一致（都是 12/17），所以选哪个不是质量问题。
 
+## 一次请求是怎么被处理的 (request path, POST /v1/ask)
+代码：`main.py` 的 `/v1/ask`、`wiring.py` 的 `build_agent`。按顺序是：
+1. **选话题和 agent**：请求里可以带 `topic`，默认是配置的话题；该话题的 agent 第一次用时才创建并缓存。没配置语料表时返回 503。
+2. **取会话**：请求带 `session_id` 才从 Redis 读出这个会话的历史（键包含话题和会话号），否则无状态。
+3. **输入护栏**（`GuardedAgent`）：先判断是不是寒暄（是就直接用话题里的固定介绍回答，不调用模型），再检查提示注入（命中就拒绝），再给邮箱等个人信息打码。
+4. **循环**（`LoopAgent`）：把问题和历史交给模型，模型决定调用哪个工具：`search_docs` 做混合检索，集群工具读 Pod 状态和日志，`query_metrics` 读（模拟的）指标。如果模型没用工具就想直接回答，会被提醒先去查一次。工具结果先经过输出扫描，再还给模型；每一步都受 6 步、20000 token 的预算限制。
+5. **输出护栏**：回答必须基于至少一次非空的工具结果，否则换成“找不到依据，所以不瞎猜”；检索到了片段就必须引用它们。
+6. **保存和返回**：只有成功回答的这一轮才写回会话（问题先打码）；返回答案、状态、步数、用到的工具和 token 数。
+7. **追踪**：配置了 Langfuse 时，整个过程记成一个 `agent.run` 观测，下面是每次模型调用、检索和工具调用，只记状态、步数和 token，不记原文。
+
 ## 话题 (topics)
 代码：`topics.py`、`topics/*.toml`。一个话题文件决定检索哪张表、启用哪些工具、相关度阈值、找不到时的固定回答、自我介绍和费曼模式的推荐概念。目前有两个：`sre`（Kubernetes 排障、Pod 配置、Prometheus）和 `agent`（讲这个 agent 自己）。
 
