@@ -43,6 +43,9 @@ class ToolRegistry:
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
 
+    def tools(self) -> list[Tool]:
+        return list(self._tools.values())
+
     def is_write(self, name: str) -> bool:
         tool = self._tools.get(name)
         return tool is not None and tool.writes

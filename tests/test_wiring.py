@@ -11,6 +11,8 @@ from sre_agent.retrieval import (
 )
 from sre_agent.wiring import build_agent
 
+NO_CLUSTER = Settings(kube_kubeconfig="", kube_context="")  # a local .env may configure one
+
 
 def retriever():
     chunks = chunk_document(
@@ -28,7 +30,7 @@ def test_build_agent_wires_search_metrics_and_the_guards_around_the_given_retrie
             text_response("It hit its memory limit [oom#0]."),
         ]
     )
-    agent = build_agent(Settings(), llm=llm, retriever=retriever())
+    agent = build_agent(NO_CLUSTER, llm=llm, retriever=retriever())
 
     result = agent.run("why OOMKilled? mail bob@example.com")
 
@@ -155,3 +157,14 @@ def test_an_unknown_agent_implementation_is_rejected():
 
     with pytest.raises(ValueError, match="agent_impl"):
         build_agent(Settings(agent_impl="nope"), llm=FakeLLM([]), retriever=retriever())
+
+
+def test_cluster_tools_appear_only_when_a_cluster_is_configured():
+    def tool_names(cfg):
+        llm = FakeLLM([text_response("hi")] * 3)
+        build_agent(cfg, llm=llm, retriever=retriever()).run("hello")
+        return {t["name"] for t in llm.calls[0]["tools"]}
+
+    assert not any(n.startswith("kube_") for n in tool_names(NO_CLUSTER))
+    with_cluster = tool_names(Settings(kube_kubeconfig="/k/config", kube_context="kind-x"))
+    assert {"kube_get_pods", "kube_describe_pod", "kube_pod_logs"} <= with_cluster

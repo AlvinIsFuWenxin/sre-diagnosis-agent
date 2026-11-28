@@ -1,0 +1,32 @@
+# Three broken pods for the local kind cluster only: OOMKilled, CrashLoopBackOff, ImagePullBackOff.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: oom-demo, namespace: demo}
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sh", "-c", "x=$(head -c 200000000 /dev/zero | tr '\\0' a); sleep 1"]
+      resources: {limits: {memory: 32Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: crash-demo, namespace: demo}
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sh", "-c", "echo 'fatal: config file /etc/app/config.yaml not found'; exit 1"]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: image-demo, namespace: demo}
+spec:
+  containers:
+    - name: app
+      image: registry.invalid/app:1.0

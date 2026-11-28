@@ -3,7 +3,7 @@ name = "sre"
 title = "SRE diagnosis (Kubernetes debugging, Pod configuration, Prometheus)"
 table = "chunks_sre_docs"              # pgvector table the topic searches
 min_vector_score = 0.67                # relevance gate, calibrated for nomic-embed-text on this corpus
-tools = ["search_docs", "query_metrics"]
+tools = ["search_docs", "query_metrics", "kube_get_pods", "kube_describe_pod", "kube_pod_logs"]  # kube_* only when a cluster is configured
 golden_agent = "examples/golden_sre_agent.jsonl"
 # No extra prompt on purpose: qwen2.5 already answers in the language of the question (checked on
 # Chinese questions), and a longer system prompt made it stop citing sources.

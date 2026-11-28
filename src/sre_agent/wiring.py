@@ -78,6 +78,12 @@ def build_agent(
     if tracer:
         llm, retriever = TracedLLM(llm, tracer), TracedRetriever(retriever, tracer)
     tools = default_registry(set(topic.tools) - {"search_docs"})
+    if cfg.kube_kubeconfig and cfg.kube_context:
+        from sre_agent.tools.kube import kube_registry
+
+        for tool in kube_registry(cfg.kube_kubeconfig, cfg.kube_context).tools():
+            if tool.name in topic.tools:
+                tools.register(tool)
     if "search_docs" in topic.tools:
         tools.register(search_docs_tool(retriever))
     if cfg.agent_impl not in ("loop", "graph"):

@@ -19,7 +19,13 @@ def test_the_shipped_sre_topic_has_the_settings_the_agent_used_before():
 
     assert isinstance(topic, Topic)
     assert (topic.table, topic.min_vector_score) == ("chunks_sre_docs", 0.67)
-    assert topic.tools == ("search_docs", "query_metrics")
+    assert topic.tools == (
+        "search_docs",
+        "query_metrics",
+        "kube_get_pods",
+        "kube_describe_pod",
+        "kube_pod_logs",
+    )
     assert "won't guess" in topic.no_evidence_message
     assert topic.prompt == ""  # none on purpose, see topics/sre.toml
 
