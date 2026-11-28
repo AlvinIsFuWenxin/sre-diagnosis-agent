@@ -10,6 +10,7 @@ PATHS=(
   content/en/docs/concepts/workloads/pods
   content/en/docs/concepts/configuration
   content/zh-cn/docs/tasks/debug
+  content/en/docs/concepts/workloads/controllers  # only deployment.md is ingested (see docs/corpus.md)
 )
 
 if [ ! -d "$DEST/.git" ]; then

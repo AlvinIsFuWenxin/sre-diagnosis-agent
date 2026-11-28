@@ -87,3 +87,47 @@ def test_without_an_about_text_small_talk_goes_to_the_agent_as_before():
     result = GuardedAgent(inner).run("who are you")
 
     assert result.status == "answered" and inner.asked == ["who are you"]
+
+
+# --- a correct, grounded answer without citations is retried once instead of being thrown away
+from sre_agent.agent import Evidence
+
+
+class Sequence:
+    def __init__(self, answers):
+        self.answers, self.asked = list(answers), []
+
+    def run(self, question, history=None):
+        self.asked.append(question)
+        ev = [Evidence("search_docs", {}, "[docs/a#0] A fact.")]
+        return AgentResult(self.answers.pop(0), "answered", ev, 1, Usage())
+
+
+def cite_guard(inner):
+    return GuardedAgent(inner, require_evidence=True, require_citations=True)
+
+
+def test_an_answer_without_citations_is_retried_once_with_a_reminder_and_kept_when_it_cites():
+    inner = Sequence(["A plain answer.", "A fact [docs/a#0]."])
+
+    result = cite_guard(inner).run("what is the fact?")
+
+    assert result.status == "answered" and "[docs/a#0]" in result.answer
+    assert len(inner.asked) == 2 and "cite" in inner.asked[1].lower()
+    assert inner.asked[1].startswith("what is the fact?")
+
+
+def test_still_without_citations_after_the_retry_it_is_declined():
+    inner = Sequence(["Plain.", "Still plain."])
+
+    result = cite_guard(inner).run("q")
+
+    assert result.status == "declined" and len(inner.asked) == 2
+
+
+def test_an_invented_citation_is_not_retried():
+    inner = Sequence(["Wrong [made/up#9]."])
+
+    result = cite_guard(inner).run("q")
+
+    assert result.status == "declined" and len(inner.asked) == 1

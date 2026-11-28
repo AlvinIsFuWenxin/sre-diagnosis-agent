@@ -9,6 +9,11 @@ NO_EVIDENCE_ANSWER = (
     "Try rephrasing, or ask about Kubernetes debugging, Pod configuration or Prometheus."
 )
 
+CITE_REMINDER = (
+    "(Answer only from the tool results and cite each source you use as [id], "
+    "with the id shown in the tool result.)"
+)
+
 
 class GuardedAgent:
     """Wraps any AgentRunner: input checks before it runs, output checks after.
@@ -44,7 +49,8 @@ class GuardedAgent:
             zh = is_chinese(question)
             return AgentResult(self._about_zh if zh else self._about, "small_talk")
 
-        result = self._inner.run(redact_pii(question).text, history)
+        clean = redact_pii(question).text
+        result = self._inner.run(clean, history)
         if result.status != "answered":
             return result
 
@@ -59,6 +65,18 @@ class GuardedAgent:
             retrieved = set(CITATION.findall(" ".join(e.result for e in useful)))
             # No retrieved chunks means nothing to cite (a metrics answer, for example).
             if retrieved and not check_citations(result.answer, retrieved).ok:
-                result.answer = "I can't support an answer with the evidence retrieved."
-                result.status = "declined"
+                # A grounded answer that merely forgot its citations gets one more try; an
+                # invented citation does not.
+                if not CITATION.findall(result.answer):
+                    again = self._inner.run(f"{clean}\n\n{CITE_REMINDER}", history)
+                    if again.status == "answered":
+                        result = again
+                        retrieved |= set(
+                            CITATION.findall(
+                                " ".join(e.result for e in again.evidence if not e.is_error)
+                            )
+                        )
+                if not check_citations(result.answer, retrieved).ok:
+                    result.answer = "I can't support an answer with the evidence retrieved."
+                    result.status = "declined"
         return result

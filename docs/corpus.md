@@ -45,6 +45,10 @@ uv run python -m sre_agent.eval_cli --table chunks_sre_docs --filter domain=kube
 
 `eval_cli` builds the keyword index from the chunks stored in the table, so ingest and evaluation always see the same chunks.
 
+## Kubernetes documentation, Deployment page (added 2026-11-28)
+
+Same repository, license and pinned commit; one page, `content/en/docs/concepts/workloads/controllers/deployment.md` (91 chunks), added to `chunks_sre_docs` (`domain=kubernetes`, `lang=en`) because a user asked how to roll back a Deployment and the corpus had nothing on it. The fetch script checks out the whole `controllers` directory but only this page is ingested (the CronJob page would change the label of the golden question `n3`, which is meant to be unanswerable). Ingest: stage the file under `corpus/k8s-deployment-only/concepts/workloads/controllers/` and run `ingest_cli ... --format hugo --subdir concepts/workloads/controllers --url-base https://kubernetes.io/docs --table chunks_sre_docs --meta domain=kubernetes --meta lang=en`.
+
 ## Kubernetes documentation, Chinese debug docs
 
 Same repository, license and pinned commit as above; path `content/zh-cn/docs/tasks/debug` (22 files, 277 KB, 167 chunks), table `chunks_k8s_zh_debug`, metadata `lang=zh`, URL base `https://kubernetes.io/zh-cn/docs`. Fetched by the same script. Translations can lag the English pages. Keyword search handles Chinese through character bigrams (see the tokenizer in `retrieval/embedding.py`); the embedding model `nomic-embed-text` is English-oriented.

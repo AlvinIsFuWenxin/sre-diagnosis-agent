@@ -121,18 +121,26 @@ class Tutor:
             hits = self._retriever.search(text, k=4)
             if not hits:  # nothing to teach from: not a concept
                 self._progress.log_gap(learner, text, self._clock())
-                if is_chinese(text):
-                    msg = f"我在现有资料里找不到关于「{text}」的内容，没法教这个。请说一个资料里有的概念，比如 'startup probe'。"
+                zh = is_chinese(text)
+                if zh:
+                    msg = f"我在现有资料里找不到关于「{text}」的内容，没法教这个。请换一个资料里有的概念。"
                 else:
                     msg = (
                         f"I can't find material on '{text}' in what I have, so I can't teach it. "
-                        "Name a concept from the documentation, for example 'startup probe'."
+                        "Pick a concept the documentation covers."
                     )
-                return {}, TutorReply(msg, "no_material")
+                return {}, TutorReply(msg + self._menu(zh), "no_material")
             if QUESTION.search(text):
                 return {"concept": text}, self._explain_then_invite(text, hits)
             return {"concept": text}, self._ask_for_explanation(learner, text)
         return self._judge(state, learner, concept, text)
+
+    def _menu(self, zh: bool) -> str:
+        if not self._concepts:
+            return ""
+        return ("\n可以从这些开始：" if zh else "\nYou could start with: ") + ", ".join(
+            self._concepts
+        )
 
     def _welcome(self, zh: bool) -> str:
         intro = (self._about_zh if zh else self._about).strip()
@@ -141,12 +149,7 @@ class Tutor:
             if zh
             else "Which concept do you want to practise? Explain it in your own words and I will check it against the sources."
         )
-        menu = ""
-        if self._concepts:
-            menu = ("\n可以从这些开始：" if zh else "\nYou could start with: ") + ", ".join(
-                self._concepts
-            )
-        return f"{intro}\n\n{ask}{menu}".strip()
+        return f"{intro}\n\n{ask}{self._menu(zh)}".strip()
 
     def _explain_then_invite(self, question: str, hits) -> TutorReply:
         """The learner asked instead of naming a concept: answer from the sources, then ask for a retelling."""

@@ -327,3 +327,21 @@ def test_no_material_is_reported_in_chinese_for_a_chinese_message():
     _, reply = t.turn({}, "l", "怎么学钢琴？")
 
     assert reply.kind == "no_material" and "找不到" in reply.text
+
+
+def test_no_material_suggests_the_topics_own_concepts_not_a_hard_coded_example():
+    store = ProgressStore()
+    t = Tutor(
+        FakeLLM([]),
+        retriever(min_vector_score=0.99),
+        store,
+        clock=lambda: NOW,
+        concepts=("relevance gate", "hybrid retrieval"),
+    )
+
+    _, en = t.turn({}, "l", "capital of france")
+    _, zh = t.turn({}, "l", "怎么学钢琴？")
+
+    for reply in (en, zh):
+        assert "relevance gate" in reply.text and "hybrid retrieval" in reply.text
+        assert "startup probe" not in reply.text
