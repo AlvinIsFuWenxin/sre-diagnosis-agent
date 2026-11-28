@@ -11,7 +11,7 @@ flowchart TB
     client(["Client - curl or UI"])
     api["api - FastAPI<br/>/v1/ask /v1/incidents"]
     guard{{"guardrails<br/>in - injection, PII<br/>out - citations, write approval<br/>tool output screening"}}
-    agent["agent<br/>AgentRunner - hand-written loop built, LangGraph W7<br/>step and token budget"]
+    agent["agent<br/>AgentRunner - hand-written loop and LangGraph version built<br/>step and token budget"]
     llm["llm<br/>interface, Ollama client, fake, usage log"]
     retr["retrieval<br/>chunk, hybrid search, RRF, ingest"]
     tools["tools<br/>pydantic-validated, read-only, mock data plus search_docs"]
@@ -67,7 +67,7 @@ flowchart TB
         guarded["GuardedAgent<br/>refuse injection, redact PII, check citations"]
         loop["LoopAgent<br/>budget, evidence, identical calls once"]
         memory["ConversationMemory<br/>per session, state in Redis"]
-        langgraph["LangGraph agent - W7"]
+        langgraph["LangGraph agent (optional)"]
     end
     subgraph llmg["LLM stack - LLMClient"]
         tracedllm["TracedLLM"]
@@ -101,7 +101,7 @@ flowchart TB
     api -->|"holds an AgentRunner"| guarded
     evalx -.->|"offline replay"| guarded
     guarded -->|"wraps"| loop
-    langgraph -.->|"would replace"| loop
+    langgraph -.->|"alternative to"| loop
     loop -->|"calls"| tracedllm
     tracedllm -->|"wraps"| logged
     logged -->|"wraps"| ollamallm
@@ -132,8 +132,8 @@ flowchart TB
     classDef plan fill:#ffffff,stroke:#55677a,stroke-dasharray:5 4,color:#14202b
     classDef gate fill:#ece7fa,stroke:#6d4fc2,stroke-width:2px,color:#14202b
     class api,scripts,ollamallm,registry,searchdocs,hybrid,embedder,store done
-    class evalx,loop,memory,tracedllm,logged,fake,tracedtools,mock,tracedretr,bm25,tracer built
-    class langgraph,anth,mcp,kind,langfuse plan
+    class evalx,loop,langgraph,mcp,langfuse,memory,tracedllm,logged,fake,tracedtools,mock,tracedretr,bm25,tracer built
+    class anth,kind plan
     class guarded,screened,guardedreg gate
 ```
 

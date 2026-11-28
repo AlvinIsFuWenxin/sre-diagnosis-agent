@@ -80,7 +80,15 @@ def build_agent(
     tools = default_registry(set(topic.tools) - {"search_docs"})
     if "search_docs" in topic.tools:
         tools.register(search_docs_tool(retriever))
-    loop = LoopAgent(
+    if cfg.agent_impl not in ("loop", "graph"):
+        raise ValueError(f"agent_impl must be 'loop' or 'graph', got {cfg.agent_impl!r}")
+    if cfg.agent_impl == "graph":
+        from sre_agent.agent.graph import GraphAgent  # optional dependency
+
+        runner_class = GraphAgent
+    else:
+        runner_class = LoopAgent
+    loop = runner_class(
         llm,
         ScreenedTools(TracedTools(tools, tracer) if tracer else tools),
         budget=Budget(max_steps=6, max_tokens=20_000),

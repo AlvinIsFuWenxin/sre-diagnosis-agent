@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     agent_table: str = (
         ""  # non-empty switches the agent on; for the default topic it also overrides the table
     )
+    agent_impl: str = "loop"  # "loop" (LoopAgent) or "graph" (LangGraph, needs --extra langgraph)
     topic: str = "sre"  # default topic: topics/<name>.toml
     session_ttl_seconds: int = 86400
     # Langfuse tracing is on when a public key is set (needs `uv sync --extra langfuse`).

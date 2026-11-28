@@ -130,3 +130,28 @@ def test_the_default_agent_nudges_a_model_that_answers_without_looking_anything_
     build_agent(Settings(), llm=llm, retriever=retriever()).run("capital of France?")
 
     assert len(llm.calls) == 2 and "tool" in llm.calls[1]["messages"][-1]["content"].lower()
+
+
+def test_the_graph_implementation_can_be_selected_and_behaves_the_same():
+    import pytest
+
+    pytest.importorskip("langgraph", reason="uv sync --extra langgraph")
+    llm = FakeLLM(
+        [
+            tool_use_response("t1", "search_docs", {"query": "memory limit"}),
+            text_response("It hit its memory limit [oom#0]."),
+        ]
+    )
+    agent = build_agent(Settings(agent_impl="graph"), llm=llm, retriever=retriever())
+
+    result = agent.run("why OOMKilled?")
+
+    assert result.status == "answered" and "[oom#0]" in result.answer
+    assert type(agent._inner).__name__ == "GraphAgent"  # not silently the loop
+
+
+def test_an_unknown_agent_implementation_is_rejected():
+    import pytest
+
+    with pytest.raises(ValueError, match="agent_impl"):
+        build_agent(Settings(agent_impl="nope"), llm=FakeLLM([]), retriever=retriever())

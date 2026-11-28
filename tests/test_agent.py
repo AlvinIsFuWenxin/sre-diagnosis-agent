@@ -1,3 +1,4 @@
+import pytest
 from pydantic import BaseModel
 
 from sre_agent.agent import Budget, LoopAgent
@@ -7,11 +8,26 @@ from sre_agent.tools import Tool, ToolRegistry, default_registry
 GOOD = {"service": "checkout", "metric": "error_rate"}
 
 
+_IMPL = "loop"
+
+
+@pytest.fixture(params=["loop", "graph"], autouse=True)
+def implementation(request):
+    """Every test here runs against both AgentRunner implementations: the contract is shared."""
+    global _IMPL
+    if request.param == "graph":
+        pytest.importorskip("langgraph", reason="uv sync --extra langgraph")
+    _IMPL = request.param
+
+
 def agent(script, budget=None, tools=None, nudge=None):
     fake = FakeLLM(script)
-    return fake, LoopAgent(
-        fake, tools or default_registry(), budget=budget or Budget(), nudge=nudge
-    )
+    args = (fake, tools or default_registry())
+    if _IMPL == "graph":
+        from sre_agent.agent.graph import GraphAgent
+
+        return fake, GraphAgent(*args, budget=budget or Budget(), nudge=nudge)
+    return fake, LoopAgent(*args, budget=budget or Budget(), nudge=nudge)
 
 
 def test_direct_answer_sums_usage():

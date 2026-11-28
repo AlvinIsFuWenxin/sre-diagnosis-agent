@@ -27,6 +27,9 @@ mcp = [
 langfuse = [
     "langfuse>=5.2.0",
 ]
+langgraph = [
+    "langgraph>=1.2.24",
+]
 
 [dependency-groups]
 dev = [

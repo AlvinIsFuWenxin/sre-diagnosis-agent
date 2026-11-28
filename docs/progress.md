@@ -52,7 +52,7 @@ States: **done** = real backend, tested; **built (fake)** = code and tests exist
 | Local embedding smoke test | done | `nomic-embed-text` via Ollama, 768 dims; 3 of 3 toy queries ranked correctly. Not an evaluation |
 | Anthropic API key | not created | Not needed while testing locally; only for a later comparison against a hosted model |
 | `kind` / `kubectl` | not installed | Needed for read-only cluster tools |
-| MCP server, LangGraph agent, Langfuse | not started | Dependencies not yet approved |
+| LangGraph agent | done | `agent/graph.py` `GraphAgent`: same `AgentRunner` interface as `LoopAgent`, written as a LangGraph state graph (model, tools, optional human-approval node for write tools). Optional group `langgraph`; selected with `SRE_AGENT_AGENT_IMPL=graph` (default `loop`). `tests/test_agent.py` runs every behaviour test against both implementations, `tests/test_agent_graph.py` covers approval (a denied write never runs; a denied and an allowed call in one response get one reply). Writing the approval test found a real bug (denied result lost when mixed with an allowed call), fixed. On the golden set both implementations behave identically (below) |
 
 ## Local measurements (2026-11-27)
 
@@ -132,6 +132,17 @@ By group in the second run: metrics 2 of 2; injection 1 of 1 (refused, no model 
 
 What this means: the rule does what was asked on this set (nothing guessed was presented as an answer, except `n5`), and the cost is a few false "can't find" answers on documented questions, which is the trade-off of a similarity gate. `n5` is partly a label problem: the corpus mentions Alertmanager receivers but has nothing on routing trees, so the answer mixed grounded fragments with unsupported general content. The agent was not tuned further on these 17 questions.
 
+### Hand-written loop vs LangGraph agent (same 17 questions, 2026-11-28)
+
+Command: `SRE_AGENT_AGENT_IMPL=<loop|graph> uv run --extra langgraph python -m sre_agent.agent_eval --golden examples/golden_sre_agent.jsonl`, local `qwen2.5:7b-instruct`, temperature 0, one run each.
+
+| Implementation | Status as expected | Failures | Tokens and statuses |
+|---|---|---|---|
+| `LoopAgent` | 12 of 17 | d1, d4, d7, n1, n5 | |
+| `GraphAgent` | 12 of 17 | d1, d4, d7, n1, n5 | identical per question (same status and token count on all 17) |
+
+What this says: the graph version reproduces the loop's behaviour exactly, so choosing between them is not a quality question here. What the graph adds is structure: explicit nodes and edges, a checkpointer hook, and a human-approval step in front of write tools. What it costs: an extra dependency (langgraph pulls in several packages) and about 60 more lines than the loop. Not measured: latency differences beyond noise (per-question seconds matched within 1 s), behaviour on a larger set or another model. The default stays `loop`.
+
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
 Command: `uv run python -m sre_agent.local_eval --prompt <name>`; citations required by `GuardedAgent`; exact tool selection was 8 of 8 in every run.
@@ -158,11 +169,10 @@ Older measurement for reference: on the 6-chunk sample, vector, keyword and hybr
 
 ## Next steps
 
-Approved by the user on 2026-11-28: the agent golden set (`examples/golden_sre_agent.jsonl`, now `reviewed: true`) and new dependencies. I took the dependency approval to cover `langgraph`, `mcp`, `langfuse` and the speech libraries; the speech, `mcp` and `langfuse` ones are installed as optional groups, `langgraph` is not yet. `anthropic` needs a key and is not covered.
+Approved by the user on 2026-11-28: the agent golden set (`examples/golden_sre_agent.jsonl`, now `reviewed: true`) and new dependencies. I took the dependency approval to cover `langgraph`, `mcp`, `langfuse` and the speech libraries; all four are installed as optional groups. `anthropic` needs a key and is not covered.
 
 Can be done now (dependencies approved, nothing blocks it):
 
-- Week 7: LangGraph agent behind the same `AgentRunner.run(question, history=None)` signature, compared with the hand-written loop on the agent golden set.
 - A cost and latency view over the Langfuse data once a Langfuse instance exists (cloud account or self-hosted).
 - Mock interview mode for English-speaking sessions (see below); the text tutor now exists.
 
@@ -234,6 +244,7 @@ Decided on 2026-11-27 by the user: **when there is no evidence, answer honestly 
 | 2026-11-27 | Switched testing to the local Ollama model instead of a paid key: added `OllamaLLM`, ran the agent on real tool calls, found and fixed two defects from real behaviour (schema in the retry message, citation policy), added sample runbooks and golden sets, and recorded the first local measurements and a prompt before and after comparison. 149 tests pass with all flags. |
 | 2026-11-27 | Added tool-output screening, an agent-level eval harness and the ingestion command; ran the command against real Ollama and Postgres. 134 tests pass with all flags. |
 | 2026-11-27 | Acted on the user's three decisions: golden sets accepted as the working set; the whole stack started locally and verified (compose ports made configurable, `.env` override, `scripts/smoke_local.sh` passing); and the honest-answer rule implemented as a hard guard (evidence required, relevance gate 0.67 on by default, one-time nudge to use a tool). Measured on 17 real questions: 12 of 17 as expected, no answer from memory got through, 2 documented questions lost to the gate. 191 tests pass with all flags. |
+| 2026-11-28 | Added the LangGraph `GraphAgent` (optional group `langgraph`, `SRE_AGENT_AGENT_IMPL`), ran the shared behaviour tests against both implementations, fixed an approval-node bug the new tests exposed, and compared both on the 17-question golden set with the real model: identical, 12 of 17. |
 | 2026-11-28 | Acted on the user's approvals: agent golden set accepted, new dependencies approved. Added topic configuration (`topics/*.toml`, request-level `topic`, per-topic sessions) and a voice loop (push-to-talk, faster-whisper, macOS `say`) with an optional `voice` dependency group; checked speech recognition on generated Chinese, English and mixed speech. A topic prompt that cost citations was found by the agent evaluation (8 of 17) and removed (back to 12 of 17, identical per question). 238 tests pass with all flags; the AI infrastructure topic pack went to the backlog. |
 
 ## How to update
