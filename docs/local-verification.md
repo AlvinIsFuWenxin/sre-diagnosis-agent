@@ -6,7 +6,7 @@ Everything listens on `127.0.0.1` only. Checked on 2026-11-28 (macOS, Docker Des
 
 | Service | Address | Started by |
 |---|---|---|
-| Agent API | http://127.0.0.1:8000 | `uv run --extra langfuse uvicorn sre_agent.main:app --host 127.0.0.1 --port 8000` |
+| Agent API | http://127.0.0.1:8000 | `uv run --extra langfuse --extra voice uvicorn sre_agent.main:app --host 127.0.0.1 --port 8000` |
 | Postgres (pgvector), Redis | ports from `.env` (this machine: 55432, 56379) | `docker compose up -d --wait` |
 | Langfuse UI and API | http://127.0.0.1:3000 | `scripts/langfuse_up.sh` |
 | kind cluster `sre-agent` | kubeconfig `.kind/kubeconfig`, context `kind-sre-agent` | `scripts/kind_up.sh` |
@@ -20,8 +20,8 @@ Open **http://127.0.0.1:8000/** (the API root serves a single self-contained pag
 
 - Type a question and press Enter. Modes: 问答 (`/v1/ask`) and 费曼学习 (`/v1/teach`: name a concept, then explain it in your own words). The topic list comes from `/v1/topics`; switching topic or mode starts a new session; 新会话 starts one on demand. Each answer shows its status, steps, tokens and the tools used.
 - 朗读回答: reads answers aloud with the browser's own speech synthesis (local, Chinese or English picked per answer).
-- 🎤 voice input: tick 允许浏览器语音识别, choose 中文 or English, hold the button and speak; the text is sent when you let go. This uses the **browser's** speech recognition, which is not local: Chrome sends the audio to Google, Safari uses Apple's service. It is off by default. The fully local alternative is the command-line loop (faster-whisper, `uv run --extra voice python -m sre_agent.voice_cli`, add `--mode teach` for the tutor).
-- Checked: the page is served, its script parses, and the requests it sends return correct answers. Not checked: clicking through it in a browser, microphone input and spoken output (nobody has run those yet).
+- 🎤 voice input: click once to start recording, click again to stop (allow the microphone in the browser's address bar the first time). The recording goes to this machine's `/v1/transcribe` (faster-whisper `small`, needs `uv run --extra voice`; the first request loads the model and takes longer) and the text is sent as your question; nothing goes to a browser vendor's speech service. Choose 中文 or English in the dropdown as the language hint. The command-line loop (`uv run --extra voice python -m sre_agent.voice_cli`, add `--mode teach` for the tutor) does the same without a browser.
+- Checked: the page is served (with `Cache-Control: no-store`, because a cached old page hid new features after restarts), its script parses, and the requests it sends return correct answers; `/v1/transcribe` transcribed system-generated Chinese and English speech in the webm/opus format browsers record ("怎么回滚…" came back as "怎么回顾…", a recognition error). Not checked: the microphone itself in a browser, and spoken output.
 
 ## Recording and the side reviewer
 

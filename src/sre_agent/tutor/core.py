@@ -69,6 +69,17 @@ LABELS = {
 }
 
 
+def _same(a: str, b: str) -> bool:
+    norm = lambda t: re.sub(r"[^\w]", "", t.lower())
+    return norm(a) == norm(b)
+
+
+def _is_question(text: str) -> bool:
+    """A short message with a question mark or question word; a long statement is an explanation."""
+    text = text.strip()
+    return text.endswith(("?", "？")) or (len(text) <= 40 and QUESTION.search(text) is not None)
+
+
 class Judgement(BaseModel):
     verdict: Literal["good", "partial", "wrong"]
     correct_points: list[str] = Field(default_factory=list)
@@ -133,6 +144,14 @@ class Tutor:
             if QUESTION.search(text):
                 return {"concept": text}, self._explain_then_invite(text, hits)
             return {"concept": text}, self._ask_for_explanation(learner, text)
+        if _same(text, concept):  # the learner repeated the question: it is not an explanation
+            return state, self._ask_for_explanation(learner, concept)
+        if _is_question(
+            text
+        ):  # a new question: answer it from the sources, then ask for a retelling
+            hits = self._retriever.search(text, k=4)
+            if hits:
+                return {"concept": text}, self._explain_then_invite(text, hits)
         return self._judge(state, learner, concept, text)
 
     def _menu(self, zh: bool) -> str:

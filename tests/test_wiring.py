@@ -228,3 +228,19 @@ def test_the_strict_topic_still_refuses_to_answer_from_memory():
 
     assert result.status == "no_evidence"
     assert "never from general knowledge" in llm.calls[0]["system"]
+
+
+def test_the_table_name_follows_the_topic_and_the_suffix_for_a_second_embedding_model():
+    from sre_agent.wiring import table_for
+
+    sre, agent = load_topic("sre"), load_topic("agent")
+
+    assert table_for(Settings(table_suffix="", agent_table=""), sre) == "chunks_sre_docs"
+    assert (
+        table_for(Settings(table_suffix="_bge", agent_table=""), agent) == "chunks_agent_self_bge"
+    )
+    # the default topic's table can be overridden, and the suffix still applies on top
+    assert table_for(Settings(table_suffix="_bge", agent_table="chunks_x"), sre) == "chunks_x_bge"
+    assert (
+        table_for(Settings(table_suffix="", agent_table="chunks_x"), agent) == "chunks_agent_self"
+    )

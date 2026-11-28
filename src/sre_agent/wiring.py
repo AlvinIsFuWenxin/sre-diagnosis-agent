@@ -21,10 +21,15 @@ LOOKUP_NUDGE = (
 )
 
 
+def table_for(cfg: Settings, topic: Topic) -> str:
+    # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only; the suffix applies to all.
+    base = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
+    return base + cfg.table_suffix
+
+
 def build_retriever(cfg: Settings, topic: Topic, embedder=None) -> HybridRetriever:
     """Hybrid search over the topic's table, with the relevance gate (settings override the topic)."""
-    # SRE_AGENT_AGENT_TABLE overrides the table of the default topic only.
-    table = cfg.agent_table if cfg.agent_table and topic.name == cfg.topic else topic.table
+    table = table_for(cfg, topic)
     gate = cfg.agent_min_vector_score
     store = PgVectorStore(cfg.database_url, table, dim=cfg.embedding_dim)
     return HybridRetriever(

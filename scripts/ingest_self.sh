@@ -14,4 +14,4 @@ mkdir -p "$stage/src" && (cd src && find sre_agent -name '*.py' -print0 | while 
 if grep -rIlE '((sk|pk)-lf-[0-9a-f]{8,}|LF_[A-Z_]+=[0-9a-f]{8,}|api[_-]?key *= *["'"'"'][A-Za-z0-9]{16,})' "$stage"; then
   echo "refusing: possible credential in the staged files" >&2; exit 1
 fi
-timeout 900 uv run python -m sre_agent.ingest_cli "$stage" --table chunks_agent_self --suffix .md --suffix .py --suffix .toml
+timeout 900 uv run python -m sre_agent.ingest_cli "$stage" --table "chunks_agent_self${TABLE_SUFFIX:-}" --suffix .md --suffix .py --suffix .toml

@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b-instruct"  # local chat model served by Ollama
     embedding_model: str = "nomic-embed-text"
     embedding_dim: int = 768
+    table_suffix: str = (
+        ""  # added to every topic table, e.g. "_bge" for tables built with another embedding model
+    )
     # The API builds its agent from these; an empty table keeps /v1/ask off (503).
     agent_table: str = (
         ""  # non-empty switches the agent on; for the default topic it also overrides the table

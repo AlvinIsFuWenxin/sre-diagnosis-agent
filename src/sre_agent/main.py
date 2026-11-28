@@ -1,11 +1,12 @@
 import hashlib
 import json
+import tempfile
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
@@ -38,6 +39,21 @@ PENDING = "pending"
 
 
 CHAT_PAGE = Path(__file__).parent / "static" / "chat.html"
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+def _default_stt() -> Callable[[Path, str | None], str]:
+    """One lazily loaded faster-whisper model shared by all requests (voice extra, local)."""
+    holder: dict[str, object] = {}
+
+    def run(path: Path, language: str | None) -> str:
+        if "stt" not in holder:
+            from .voice import FasterWhisperSTT
+
+            holder["stt"] = FasterWhisperSTT()
+        return holder["stt"].transcribe(path, language)  # type: ignore[attr-defined]
+
+    return run
 
 
 def create_app(
@@ -51,6 +67,7 @@ def create_app(
         [Settings, str], Callable[[ProgressStore], Tutor]
     ] = build_tutor_factory,
     interactions: InteractionLog | None = None,
+    stt: Callable[[Path, str | None], str] | None = None,
 ) -> FastAPI:
     """Pass repo/cache to inject fakes; otherwise real Postgres/Redis are opened at startup.
 
@@ -87,6 +104,7 @@ def create_app(
         app.state.teach_sessions = SessionStore(app.state.cache, cfg.session_ttl_seconds, "teach")
         app.state.progress = SessionStore(app.state.cache, 365 * 86400, "progress")  # a year
         app.state.tutors = {}
+        app.state.stt = _default_stt()
         app.state.memory_llm = memory_llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
         yield
         if pool:
@@ -97,8 +115,39 @@ def create_app(
     app = FastAPI(title="sre-diagnosis-agent", lifespan=lifespan)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-    def chat_page() -> str:
-        return CHAT_PAGE.read_text(encoding="utf-8")
+    def chat_page() -> HTMLResponse:
+        # no-store: a stale cached page hid new features after a restart
+        return HTMLResponse(
+            CHAT_PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"}
+        )
+
+    @app.post("/v1/transcribe")
+    async def transcribe(
+        request: Request, lang: str | None = Query(default=None, pattern=r"^(zh|en)$")
+    ) -> dict[str, str]:
+        """Local speech to text for the chat page: audio in, text out; nothing leaves this machine."""
+        data = await request.body()
+        if not data:
+            raise HTTPException(400, "empty audio")
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "audio too large")
+        run = stt or request.app.state.stt
+
+        def work() -> str:
+            with tempfile.NamedTemporaryFile(suffix=".audio", delete=False) as f:
+                f.write(data)
+            path = Path(f.name)
+            try:
+                return run(path, lang)
+            finally:
+                path.unlink(missing_ok=True)
+
+        try:
+            return {"text": await run_in_threadpool(work)}
+        except ImportError:
+            raise HTTPException(503, "speech library missing: uv sync --extra voice") from None
+        except Exception as err:  # noqa: BLE001 - any decoder or model failure is reported as a 500
+            raise HTTPException(500, f"transcription failed: {err}") from None
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

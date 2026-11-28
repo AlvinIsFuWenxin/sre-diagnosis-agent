@@ -23,12 +23,15 @@ class FasterWhisperSTT:
         self._compute, self._prompt = compute_type, initial_prompt
         self._model = None
 
-    def transcribe(self, path: str | Path) -> str:
+    def transcribe(self, path: str | Path, language: str | None = None) -> str:
         if self._model is None:
             from faster_whisper import WhisperModel  # optional: uv sync --extra voice
 
             self._model = WhisperModel(self._size, compute_type=self._compute)
         segments, _info = self._model.transcribe(
-            str(path), language=self._language, initial_prompt=self._prompt, vad_filter=True
+            str(path),
+            language=language or self._language,
+            initial_prompt=self._prompt,
+            vad_filter=True,
         )
         return " ".join(s.text.strip() for s in segments).strip()

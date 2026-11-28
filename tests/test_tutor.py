@@ -345,3 +345,41 @@ def test_no_material_suggests_the_topics_own_concepts_not_a_hard_coded_example()
     for reply in (en, zh):
         assert "relevance gate" in reply.text and "hybrid retrieval" in reply.text
         assert "startup probe" not in reply.text
+
+
+# --- a question or a repeat while waiting for the explanation is not an explanation to judge
+def test_a_new_question_while_waiting_for_an_explanation_is_answered_not_judged():
+    llm = FakeLLM([text_response("It checks the app has started [probes#0].")])
+    t, store = tutor(llm)
+
+    state, reply = t.turn(
+        {"concept": "startup probe"}, "l", "那 liveness probe 呢？它和这个有什么区别？"
+    )
+
+    assert (
+        reply.kind == "explanation"
+        and state["concept"] == "那 liveness probe 呢？它和这个有什么区别？"
+    )
+    assert len(llm.calls) == 1  # one explanation call, no judging and no praise checks
+    assert store.due("l", NOW + timedelta(days=400)) == []  # nothing was recorded as practised
+
+
+def test_repeating_the_question_asks_for_an_explanation_instead_of_judging_it():
+    llm = FakeLLM([])
+    t, _ = tutor(llm)
+    concept = "你如何响应这一次请求的？"
+
+    state, reply = t.turn({"concept": concept}, "l", concept)
+
+    assert reply.kind == "ask_explanation" and state["concept"] == concept and llm.calls == []
+    assert "用自己的话" in reply.text
+
+
+def test_a_long_statement_that_contains_a_question_word_is_still_an_explanation():
+    llm = FakeLLM([verdict_text := text_response(verdict_json("partial")), text_response("yes")])
+    t, _ = tutor(llm)
+    explanation = "A startup probe checks whether the application has started, and until it succeeds Kubernetes holds back the other probes, which is why slow starts do not get killed."
+
+    _, reply = t.turn({"concept": "startup probe"}, "l", explanation)
+
+    assert reply.kind == "feedback" and verdict_text

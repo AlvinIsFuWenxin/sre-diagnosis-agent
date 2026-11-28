@@ -18,7 +18,14 @@ def test_the_root_serves_the_chat_page():
 
     assert res.status_code == 200 and res.headers["content-type"].startswith("text/html")
     html = res.text
-    for needle in ("/v1/ask", "/v1/teach", "/v1/topics", "speechSynthesis", "SpeechRecognition"):
+    for needle in (
+        "/v1/ask",
+        "/v1/teach",
+        "/v1/topics",
+        "speechSynthesis",
+        "MediaRecorder",
+        "/v1/transcribe",
+    ):
         assert needle in html, needle
 
 
@@ -52,3 +59,14 @@ def test_each_answer_gets_rating_buttons_that_post_feedback_for_its_interaction(
     html = client().get("/").text
 
     assert "/v1/feedback" in html and "interaction_id" in html and "👍" in html and "👎" in html
+
+
+def test_the_page_is_never_cached_so_a_new_version_shows_after_a_restart():
+    assert "no-store" in client().get("/").headers["cache-control"]
+
+
+def test_voice_input_records_in_the_browser_and_is_transcribed_locally_not_by_a_vendor_service():
+    html = client().get("/").text
+
+    assert "getUserMedia" in html and "/v1/transcribe" in html
+    assert "SpeechRecognition" not in html and "webkitSpeechRecognition" not in html
