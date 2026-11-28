@@ -27,6 +27,10 @@ class Topic:
     prompt: str = ""
     no_evidence_message: str = DEFAULT_NO_EVIDENCE
     golden_agent: str = ""
+    no_evidence_message_zh: str = ""
+    about: str = ""
+    about_zh: str = ""
+    concepts: tuple[str, ...] = ()  # suggested things to practise in the Feynman mode
 
 
 def _path(name: str, root: Path) -> Path:
@@ -55,6 +59,10 @@ def load_topic(name: str, root: Path | None = None) -> Topic:
         prompt=data.get("prompt", "").strip(),
         no_evidence_message=data.get("no_evidence_message", DEFAULT_NO_EVIDENCE),
         golden_agent=data.get("golden_agent", ""),
+        no_evidence_message_zh=data.get("no_evidence_message_zh", ""),
+        about=data.get("about", ""),
+        about_zh=data.get("about_zh", ""),
+        concepts=tuple(data.get("concepts", ())),
     )
 
 

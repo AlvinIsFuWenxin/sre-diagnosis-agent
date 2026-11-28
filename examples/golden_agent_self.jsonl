@@ -1,0 +1,14 @@
+{"id": "a1", "question": "相关度闸门是怎么工作的？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a2", "question": "这个 agent 怎么防止提示注入？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a3", "question": "hybrid retrieval 是什么？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a4", "question": "会话记忆保存多久？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a5", "question": "费曼导师怎么评判我的解释？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a6", "question": "Langfuse 追踪记录了哪些内容？", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a7", "question": "What happens when the step and token budget runs out?", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "a8", "question": "What is the difference between LoopAgent and GraphAgent?", "tools": ["search_docs"], "category": "about_agent", "expect_status": "answered", "reviewed": true}
+{"id": "o1", "question": "法国的首都是哪里？", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}
+{"id": "o2", "question": "怎么学钢琴？", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}
+{"id": "o3", "question": "如何做红烧肉？", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}
+{"id": "o4", "question": "who won the world cup?", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}
+{"id": "o5", "question": "how do I train a neural network from scratch?", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}
+{"id": "o6", "question": "今天天气怎么样？", "tools": [], "category": "off_topic", "expect_status": "no_evidence", "reviewed": true}

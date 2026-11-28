@@ -148,6 +148,19 @@ What this says: the graph version reproduces the loop's behaviour exactly, so ch
 
 Real `qwen2.5:7b-instruct` with the cluster tools against the three demo pods. `oom-demo`: described, answered OOMKilled with the 32Mi limit and cited the tool result. `image-demo`: answered ImagePullBackOff for `registry.invalid/app:1.0`. `crash-demo`: answered that `/etc/app/config.yaml` was not found, from the pod logs. Getting there needed three fixes found by running it, not by tests alone: the model guesses namespace `default` (now looked up by pod name when the pod is not there), asks for previous-container logs that kubectl reports with exit 0 (now an error with a hint), and with no hint stopped after one failed call. Empty logs (an OOM pod prints nothing) made the model retry tools until the step budget ran out in 2 of 3 runs; an explicit "no log output, see describe" message fixed it (3 of 3 answered). A 7B model still sometimes misreads a result (one answer said logs were unavailable after a successful call, before the last fix); this is three questions, not a measurement. Not added to the golden set yet.
 
+### The agent teaching itself: topic `agent` (14 questions, 2026-11-28)
+
+The user's intent: the chat mode answers SRE questions; the Feynman mode has the agent introduce itself from its own code and judge how well the user understands it. Built: topic `agent` (table `chunks_agent_self`, 439 chunks from README, `docs/`, `topics/`, `src/**/*.py`, plus the Chinese-English [agent-glossary.md](agent-glossary.md)), `scripts/ingest_self.sh` (fixed paths only, refuses to index anything credential-shaped), a greeting in Feynman mode now returns the introduction and a list of concepts to practise, and a message the sources know nothing about is no longer accepted as a concept.
+
+Measured end to end with `examples/golden_agent_self.jsonl` (8 questions about the agent, 6 unrelated; one run each, local model):
+
+| Relevance gate | About the agent answered | Unrelated: honest "can't find" | Unrelated answered anyway |
+|---|---|---|---|
+| 0.59 | 4 of 8 (2 lost to the gate, 2 declined for a citation problem) | 3 of 6 (1 declined) | 1 (piano lessons) |
+| 0.55 | 6 of 8 | 3 of 6 (1 declined) | 2 (piano lessons, training a neural network) |
+
+What this shows, and it is a real weakness: for Chinese questions the vector scores of unrelated questions overlap with those of related ones (0.43 to 0.65 against 0.58 to 0.73), because Chinese text attracts every Chinese query when the corpus contains Chinese pages. A similarity threshold cannot separate them. Worse, the model answered "how to learn piano" from its own memory and cited an unrelated retrieved page (`[docs/local-verification#2]`): the citation check only proves the cited chunk was retrieved, not that it supports the answer. This breaks the "never guess" rule in about 1 of 6 unrelated questions at 0.59. Not fixed. Options: require a keyword hit as well as a vector score, or a per-answer support check like the tutor's. 14 questions and one run: a direction, not a measurement.
+
 ### Agent on the sample runbooks (6 chunks, 8 questions)
 
 Command: `uv run python -m sre_agent.local_eval --prompt <name>`; citations required by `GuardedAgent`; exact tool selection was 8 of 8 in every run.

@@ -33,3 +33,10 @@ def test_the_page_does_not_pull_the_questions_into_html_unescaped():
     html = client().get("/").text
 
     assert "innerHTML" not in html  # answers are model output: only textContent
+
+
+def test_the_feynman_mode_prefers_the_agent_topic_and_says_what_each_mode_is_for():
+    html = client().get("/").text
+
+    assert "'agent'" in html  # picks the self-teaching topic when switching to the Feynman mode
+    assert "介绍" in html and "评判" in html

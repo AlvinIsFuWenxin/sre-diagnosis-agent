@@ -1,5 +1,6 @@
 from sre_agent.agent import AgentResult, AgentRunner
 from sre_agent.guardrails.checks import CITATION, check_citations, detect_injection, redact_pii
+from sre_agent.guardrails.smalltalk import is_chinese, is_small_talk
 from sre_agent.llm import Message
 from sre_agent.tools import NO_RESULTS
 
@@ -23,10 +24,15 @@ class GuardedAgent:
         require_citations: bool = False,
         require_evidence: bool = False,
         no_evidence_answer: str = NO_EVIDENCE_ANSWER,
+        no_evidence_answer_zh: str | None = None,
+        about: str | None = None,
+        about_zh: str | None = None,
     ) -> None:
         self._inner = inner
         self._require_citations, self._require_evidence = require_citations, require_evidence
         self._no_evidence_answer = no_evidence_answer
+        self._no_evidence_zh = no_evidence_answer_zh or no_evidence_answer
+        self._about, self._about_zh = about, about_zh or about
 
     def run(self, question: str, history: list[Message] | None = None) -> AgentResult:
         if detect_injection(question).flagged:
@@ -34,13 +40,19 @@ class GuardedAgent:
                 "Request refused: it looks like a prompt-injection attempt.", "refused"
             )
 
+        if self._about and is_small_talk(question):  # fixed text, no model call
+            zh = is_chinese(question)
+            return AgentResult(self._about_zh if zh else self._about, "small_talk")
+
         result = self._inner.run(redact_pii(question).text, history)
         if result.status != "answered":
             return result
 
         useful = [e for e in result.evidence if not e.is_error and e.result != NO_RESULTS]
         if self._require_evidence and not useful:
-            result.answer, result.status = self._no_evidence_answer, "no_evidence"
+            zh = is_chinese(question)
+            result.answer = self._no_evidence_zh if zh else self._no_evidence_answer
+            result.status = "no_evidence"
             return result
 
         if self._require_citations:

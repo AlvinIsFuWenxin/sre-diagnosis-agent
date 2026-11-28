@@ -61,3 +61,18 @@ def test_cli_can_tag_every_document_with_extra_metadata(tmp_path):
     assert (
         hit.chunk.metadata["domain"] == "kubernetes" and hit.chunk.metadata["title"] == "OOMKilled"
     )
+
+
+def test_cli_can_ingest_source_files_with_chosen_suffixes(tmp_path):
+    (tmp_path / "guard.py").write_text('"""Refuse prompt injection before the model runs."""\n')
+    (tmp_path / "notes.md").write_text("# Notes\n\nA note.")
+    (tmp_path / "skip.json").write_text("{}")
+    store = InMemoryVectorStore()
+
+    report = main(
+        [str(tmp_path), "--suffix", ".py", "--suffix", ".md"],
+        embedder=HashEmbedder(),
+        store=store,
+    )
+
+    assert report.documents == 2  # .json is not asked for

@@ -235,3 +235,52 @@ def test_nothing_is_checked_when_there_are_no_correct_points():
     _, reply = t.turn({"concept": "startup probe"}, "learner", "an explanation")
 
     assert reply.verdict == "wrong" and len(llm.calls) == 1
+
+
+def test_a_message_the_sources_know_nothing_about_is_not_taken_as_a_concept():
+    llm = FakeLLM([])
+    t, store = tutor(llm, retriever(min_vector_score=0.99))
+
+    state, reply = t.turn({}, "learner", "capital of france")
+
+    assert state == {} and reply.kind == "no_material" and "capital of france" in reply.text
+    assert llm.calls == [] and [g["concept"] for g in store.gaps("learner")] == [
+        "capital of france"
+    ]
+
+
+@pytest.mark.parametrize(("text", "needle"), [("你好", "概念"), ("hello", "concept")])
+def test_greetings_ask_which_concept_to_practise_instead_of_becoming_the_concept(text, needle):
+    t, _ = tutor(FakeLLM([]))
+
+    state, reply = t.turn({}, "learner", text)
+
+    assert state == {} and reply.kind == "choose_concept" and needle in reply.text
+
+
+def intro_tutor(**kw):
+    store = ProgressStore()
+    t = Tutor(
+        FakeLLM([]),
+        retriever(),
+        store,
+        clock=lambda: NOW,
+        about="I am the tutor.",
+        about_zh="我是导师。",
+        concepts=("relevance gate", "hybrid retrieval"),
+        **kw,
+    )
+    return t
+
+
+def test_a_greeting_gets_the_introduction_and_the_concepts_to_practise():
+    en = intro_tutor().turn({}, "l", "who are you")[1]
+    zh = intro_tutor().turn({}, "l", "你好")[1]
+
+    assert en.kind == zh.kind == "choose_concept"
+    assert (
+        "I am the tutor." in en.text
+        and "relevance gate" in en.text
+        and "hybrid retrieval" in en.text
+    )
+    assert "我是导师。" in zh.text and "relevance gate" in zh.text

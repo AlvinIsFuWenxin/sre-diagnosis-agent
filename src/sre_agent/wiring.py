@@ -45,7 +45,14 @@ def build_tutor_factory(
         topic = load_topic(topic or cfg.topic)
     retriever = retriever or build_retriever(cfg, topic)
     llm = llm or OllamaLLM(cfg.llm_model, cfg.ollama_url)
-    return lambda progress: Tutor(llm, retriever, progress)
+    return lambda progress: Tutor(
+        llm,
+        retriever,
+        progress,
+        about=topic.about,
+        about_zh=topic.about_zh,
+        concepts=topic.concepts,
+    )
 
 
 def build_agent(
@@ -107,5 +114,8 @@ def build_agent(
         require_citations=True,
         require_evidence=True,
         no_evidence_answer=topic.no_evidence_message,
+        no_evidence_answer_zh=topic.no_evidence_message_zh or None,
+        about=topic.about or None,
+        about_zh=topic.about_zh or None,
     )
     return TracedAgent(guarded, tracer) if tracer else guarded

@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None, *, embedder=None, store=None) -> IngestR
     parser = argparse.ArgumentParser(description="Embed documents into pgvector")
     parser.add_argument("directory", type=Path)
     parser.add_argument("--table", default="chunks")
+    parser.add_argument(
+        "--suffix", action="append", default=[], help="plain: file suffix to read (repeatable)"
+    )
     parser.add_argument("--format", choices=["plain", "hugo"], default="plain")
     parser.add_argument(
         "--subdir", action="append", default=[], help="hugo: subtree to read (repeatable)"
@@ -47,7 +50,7 @@ def main(argv: list[str] | None = None, *, embedder=None, store=None) -> IngestR
     if args.format == "hugo":
         documents = load_hugo_documents(args.directory, args.subdir, args.url_base)
     else:
-        documents = load_documents(args.directory)
+        documents = load_documents(args.directory, tuple(args.suffix) or (".md", ".txt"))
     extra = dict(item.split("=", 1) for item in args.meta)
     documents = [replace(d, metadata={**d.metadata, **extra}) for d in documents]
     report = ingest(documents, embedder, store)

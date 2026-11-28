@@ -111,9 +111,23 @@ textarea{flex:1;resize:none;height:44px}
     $(id).checked = store.get('sre.' + id) === '1';
     $(id).addEventListener('change', function () { store.set('sre.' + id, $(id).checked ? '1' : '0'); setMic(); });
   });
+  var HINTS = {
+    ask: '问答：问 SRE 相关的问题（Kubernetes 排障、Pod、Prometheus），回答带引用；找不到依据会如实说。',
+    teach: '费曼：先打个招呼，它会介绍自己并给出可练习的概念；你用自己的话解释一个概念，它对照自己的文档和源码评判你理解得怎么样。'
+  };
+  function hasTopic(name) { return Array.prototype.some.call($('topic').options, function (o) { return o.value === name; }); }
   ['topic', 'mode', 'lang'].forEach(function (id) {
     var v = store.get('sre.' + id); if (v) $(id).value = v;
-    $(id).addEventListener('change', function () { store.set('sre.' + id, $(id).value); if (id !== 'lang') { session = newSession(); store.set('sre.session', session); hint('已切换，开始新会话。'); } });
+    $(id).addEventListener('change', function () {
+      store.set('sre.' + id, $(id).value);
+      if (id === 'lang') return;
+      if (id === 'mode') {  // each mode has a natural topic: SRE questions, or the agent teaching itself
+        var want = $('mode').value === 'teach' ? 'agent' : 'sre';
+        if (hasTopic(want)) { $('topic').value = want; store.set('sre.topic', want); }
+      }
+      session = newSession(); store.set('sre.session', session); log.textContent = '';
+      hint(HINTS[$('mode').value]);
+    });
   });
 
   // Voice input through the browser's own speech recognition (opt-in; see the tooltip).

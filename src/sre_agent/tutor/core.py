@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from sre_agent.guardrails.checks import detect_injection
+from sre_agent.guardrails.smalltalk import is_chinese, is_small_talk
 from sre_agent.llm import LLMClient
 from sre_agent.llm.structured import StructuredOutputError, generate_structured
 from sre_agent.tutor.progress import ProgressStore
@@ -80,7 +81,11 @@ class Tutor:
         retriever,
         progress: ProgressStore,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        about: str = "",
+        about_zh: str = "",
+        concepts: tuple[str, ...] = (),
     ) -> None:
+        self._about, self._about_zh, self._concepts = about, about_zh or about, concepts
         self._llm, self._retriever, self._progress, self._clock = llm, retriever, progress, clock
 
     def turn(
@@ -95,8 +100,31 @@ class Tutor:
             )
         concept = state.get("concept")
         if not concept:
+            if is_small_talk(text):
+                return {}, TutorReply(self._welcome(is_chinese(text)), "choose_concept")
+            if not self._retriever.search(text, k=1):  # nothing to teach from: not a concept
+                self._progress.log_gap(learner, text, self._clock())
+                msg = (
+                    f"I can't find material on '{text}' in what I have, so I can't teach it. "
+                    "Name a concept from the documentation, for example 'startup probe'."
+                )
+                return {}, TutorReply(msg, "no_material")
             return {"concept": text}, self._ask_for_explanation(learner, text)
         return self._judge(state, learner, concept, text)
+
+    def _welcome(self, zh: bool) -> str:
+        intro = (self._about_zh if zh else self._about).strip()
+        ask = (
+            "你想练习哪个概念？先用自己的话解释，我再对照资料给你反馈。"
+            if zh
+            else "Which concept do you want to practise? Explain it in your own words and I will check it against the sources."
+        )
+        menu = ""
+        if self._concepts:
+            menu = ("\n可以从这些开始：" if zh else "\nYou could start with: ") + ", ".join(
+                self._concepts
+            )
+        return f"{intro}\n\n{ask}{menu}".strip()
 
     def _ask_for_explanation(self, learner: str, concept: str) -> TutorReply:
         msg = (

@@ -69,3 +69,21 @@ def test_topics_are_listed_by_name_and_title(tmp_path):
 def test_topic_names_cannot_escape_the_topics_folder(bad, tmp_path):
     with pytest.raises(TopicNotFound):
         load_topic(bad, root=tmp_path)
+
+
+def test_a_topic_can_name_concepts_and_an_intro_in_both_languages(tmp_path):
+    (tmp_path / "t.toml").write_text(
+        'name = "t"\ntitle = "T"\ntable = "x"\nconcepts = ["a", "b"]\nabout = "EN"\nabout_zh = "ZH"\n'
+    )
+
+    topic = load_topic("t", tmp_path)
+
+    assert topic.concepts == ("a", "b") and (topic.about, topic.about_zh) == ("EN", "ZH")
+
+
+def test_the_shipped_agent_topic_teaches_the_agent_from_its_own_files():
+    topic = load_topic("agent")
+
+    assert topic.table == "chunks_agent_self" and "search_docs" in topic.tools
+    assert len(topic.concepts) >= 6 and topic.about and topic.about_zh
+    assert topic.tools == ("search_docs",)  # no cluster tools when it teaches about itself

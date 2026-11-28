@@ -165,9 +165,26 @@ def test_an_unknown_agent_implementation_is_rejected():
 def test_cluster_tools_appear_only_when_a_cluster_is_configured():
     def tool_names(cfg):
         llm = FakeLLM([text_response("hi")] * 3)
-        build_agent(cfg, llm=llm, retriever=retriever()).run("hello")
+        build_agent(cfg, llm=llm, retriever=retriever()).run("tell me about startup probes")
         return {t["name"] for t in llm.calls[0]["tools"]}
 
     assert not any(n.startswith("kube_") for n in tool_names(NO_CLUSTER))
     with_cluster = tool_names(Settings(kube_kubeconfig="/k/config", kube_context="kind-x"))
     assert {"kube_get_pods", "kube_describe_pod", "kube_pod_logs"} <= with_cluster
+
+
+def test_the_default_agent_introduces_itself_in_chinese_without_calling_the_model():
+    llm = FakeLLM([])
+
+    result = build_agent(NO_CLUSTER, llm=llm, retriever=retriever()).run("你是谁")
+
+    assert result.status == "small_talk" and "SRE" in result.answer and "文档" in result.answer
+    assert llm.calls == []
+
+
+def test_the_default_agent_says_it_cannot_find_something_in_chinese_for_a_chinese_question():
+    llm = FakeLLM([text_response("memory answer")] * 3)
+
+    result = build_agent(NO_CLUSTER, llm=llm, retriever=retriever()).run("为什么天空是蓝色的")
+
+    assert result.status == "no_evidence" and "找不到" in result.answer
